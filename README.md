@@ -1,0 +1,226 @@
+<div align="center">
+
+<img src="assets/icon.svg" width="76" height="76" alt="">
+
+# Vignette
+
+**Private client galleries for photographers, running entirely on Cloudflare's edge.**
+
+Password-protected albums, client portals that grow with every shoot, your branding, a Lightroom-style viewer, one-click ZIP downloads and branded client emails, all in a single Worker of about 2,500 lines of TypeScript with one runtime dependency.
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Sh3nron/vignette)
+
+[![CI](https://github.com/Sh3nron/vignette/actions/workflows/ci.yml/badge.svg)](https://github.com/Sh3nron/vignette/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c9a26b.svg)](LICENSE)
+![Built with Vite+](https://img.shields.io/badge/built%20with-Vite%2B-646cff.svg)
+![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)
+
+<br>
+
+<img src="assets/screenshots/gallery-hero.jpg" alt="A Vignette client gallery: full-bleed cover photo, album title and a Download all button" width="100%">
+
+</div>
+
+<br>
+
+## Why Vignette
+
+Delivering photos to clients shouldn't need a monthly subscription to someone else's platform. Vignette is a gallery server you own. Deploy it once to your Cloudflare account, put it on your domain, and run everything from a web dashboard: create albums, drop in photos, set a password, copy the link and email your client.
+
+It is built to cost close to nothing to run:
+
+- **Thumbnails appear instantly.** Each tile shows the photo's average colour, sized to its exact aspect ratio, until the thumbnail arrives. Thumbnails and web-size images are cached at the edge and in the browser for good.
+- **No image-processing bill.** Resizing, watermarking, EXIF reading and checksums all happen in your browser when you upload. The Worker only streams bytes into R2.
+- **Album ZIPs cost almost no CPU.** Checksums are computed at upload, so `Download all` pipes R2 objects straight through a ZIP stream without the Worker reading a single pixel. Browsers show a real progress bar because the exact size is known before the first byte.
+- **No framework runtime.** Pages are rendered on the server with Hono's JSX, and visitors get about 1 KB of gzipped JavaScript.
+
+## Features
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### For your clients
+
+- A full-bleed cover with a justified photo grid, laid out in pure CSS
+- A full-screen viewer with keyboard, swipe and deep links to each photo
+- **One permanent link per client** that lists every shoot, now and in the future
+- An **info panel** that slides out like Lightroom's: dimensions, megapixels, file size, capture time, camera, lens and exposure
+- **Download one photo or the whole album** as a ZIP
+- Works beautifully on phones (the info panel becomes a bottom sheet)
+
+</td>
+<td width="50%" valign="top">
+
+### For you
+
+- Your own password-protected admin, set up on first visit
+- Albums with **optional passwords**: add, change or remove them at any time
+- **Clients** for repeat customers: one portal link and one password for all of their albums
+- **Download control** per album: view only, web-size or full resolution
+- **Watermarks**: an on-screen overlay, or burned into the images at upload
+- **Branding**: logo, colours, typeface, website link and contact details
+- **Client emails** when an album is created or updated, sent through Cloudflare Email Sending
+
+</td>
+</tr>
+</table>
+
+<img src="assets/screenshots/viewer-info.jpg" alt="The full-screen viewer with the info panel open, showing dimensions, file size, capture date, camera, lens and exposure" width="100%">
+
+<table>
+<tr>
+<td width="62%"><img src="assets/screenshots/gallery-grid.jpg" alt="Justified photo grid"></td>
+<td width="38%"><img src="assets/screenshots/mobile.jpg" alt="The gallery and info sheet on a phone"></td>
+</tr>
+</table>
+
+### Client portals
+
+Photograph the same people again and again? Add them once under **Clients**. They get one link, `/c/…`, and one password that opens every album you make for them. New shoots appear on that page as soon as you create them, so the link you sent last year still works and shows everything.
+
+<img src="assets/screenshots/portal.jpg" alt="A client portal listing two private galleries for Mara and Theo Ellis" width="100%">
+
+<img src="assets/screenshots/client.jpg" alt="The client page in the dashboard: albums, portal link, password and email button" width="100%">
+
+### The dashboard
+
+Drop photos onto an album and Vignette does the rest. Copy the link, or the link with its password, in one click, or send your client a branded invitation.
+
+<img src="assets/screenshots/editor.jpg" alt="Album editor with upload dropzone, photo grid, share panel and album settings" width="100%">
+
+<table>
+<tr>
+<td width="50%"><img src="assets/screenshots/albums.jpg" alt="Album list"></td>
+<td width="50%"><img src="assets/screenshots/settings.jpg" alt="Brand settings"></td>
+</tr>
+<tr>
+<td width="50%"><img src="assets/screenshots/gate.jpg" alt="Password page for a private album"></td>
+<td width="50%" align="center"><img src="assets/screenshots/email.jpg" alt="Branded email sent to the client" width="62%"></td>
+</tr>
+</table>
+
+## Deploy
+
+### One click
+
+Press **Deploy to Cloudflare** above. Cloudflare forks the repository, creates the D1 database and R2 bucket, builds the project and deploys it. Then open `https://<your-worker>/admin` and **choose your admin password right away**: the first visitor to `/admin` claims the instance.
+
+### From the command line
+
+You need a Cloudflare account and [Vite+](https://viteplus.dev) (`curl -fsSL https://vite.plus | bash`).
+
+```sh
+git clone https://github.com/Sh3nron/vignette && cd vignette
+vp install
+vp exec wrangler login
+vp run deploy
+```
+
+Wrangler provisions the database and bucket on first deploy and writes their IDs back into `wrangler.jsonc`. Vignette creates its own tables when you complete setup at `/admin`, so there are no migrations to run.
+
+### Recommended: a custom domain
+
+Add a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) such as `gallery.yourstudio.com`. Clients get a link on your brand, and the edge cache (the Cache API isn't available on `workers.dev`) serves thumbnails without touching R2.
+
+### Client emails
+
+Email notifications use [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/), which needs the Workers Paid plan and a domain on Cloudflare.
+
+```sh
+vp exec wrangler email sending enable yourstudio.com
+```
+
+Then set **Settings → Email → Sender address** to something like `gallery@yourstudio.com`. Replies go to your contact email. Pick the album's client in the album editor and press **Email client**. The first email announces the gallery; later ones say it has been updated, and each includes a link to the client's portal. From a client's page, **Email portal link** sends the portal itself. Before you send, you can choose whether to include the password.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph Browser["Your browser (admin)"]
+    U["Drop photos"] --> P["Resize · watermark · EXIF · CRC-32<br/>OffscreenCanvas"]
+  end
+  subgraph Edge["Cloudflare edge"]
+    A["Static assets<br/>gallery.js · admin.js"]
+    W["Worker<br/>Hono + JSX"]
+    C[("Edge cache")]
+  end
+  D[("D1<br/>albums · photos · settings")]
+  R[("R2<br/>originals · web · thumbs")]
+  E["Email Sending"]
+
+  P -- "stream original + renditions" --> W
+  W --> R
+  W --> D
+  W --> E
+  V["Client"] --> A
+  V --> W
+  W <--> C
+```
+
+| Request                     | What happens                                                                                                                                           |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /a/:id`                | One D1 round trip loads the album, its photos and your brand. The page is rendered on the server, and a password page is shown if the album is locked. |
+| `GET /c/:id`                | A client's portal: the client and their album cards in one round trip. One password unlocks every album in it.                                         |
+| `GET /i/:album/:photo/t`    | A thumbnail or web image, read from R2 once per location and then served from the edge cache with `immutable` headers.                                 |
+| `GET /a/:id/download`       | Checks the unlock cookie and download setting, then streams a Zip64-capable archive from R2 through a `FixedLengthStream`.                             |
+| `PUT /admin/…/photos/:id/o` | The original streams straight into R2 untouched. The `d` (2048 px) and `t` (800 px) renditions come from your browser.                                 |
+| `/gallery.js`, `/admin.js`  | Static assets served before the Worker even starts.                                                                                                    |
+
+Every photo is stored three ways: the untouched **original** (used for full-resolution downloads), a **web** rendition (the viewer and web-size downloads) and a **thumbnail** (the grid). When a watermark is burned in, it goes into the web and thumbnail renditions, never the original.
+
+## Security
+
+- **Admin password:** PBKDF2-SHA256 (100,000 iterations, the Workers maximum) with a random salt. Sessions are stateless HMAC-signed cookies (`HttpOnly`, `Secure`, `SameSite=Lax`). Changing your password rotates the signing key and signs out every other device.
+- **Album and portal passwords** are access codes you share, so the admin can see them (to copy or email them again). An album opens with its own password or its client's portal password. An unlocked visitor's cookie signs the current password, so changing it revokes access immediately. Password checks use constant-time comparisons and are rate-limited per IP with the Workers Rate Limiting binding.
+- **Originals and ZIPs** are only served after the album is unlocked and only if its download setting allows.
+- **Image URLs** contain a random album ID and a random 128-bit photo ID, and are cached forever. Like any web gallery, anyone who can see a photo can save what's on their screen. Use **View only** plus a **burned-in watermark** when that matters.
+- **Location data stays private:** the EXIF reader never looks at GPS or serial numbers, so the info panel can't reveal them. Full-resolution downloads are your original files, untouched, so they keep whatever metadata you exported.
+- A strict Content Security Policy, `frame-ancestors 'none'`, `noindex` on every page, and file-type checks on logo uploads.
+- For extra protection, put `/admin/*` behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/).
+
+## Limits
+
+|                |                                                                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Upload formats | JPEG, PNG and WebP (anything your browser can decode)                                                                                                |
+| Largest upload | 100 MB per file on Free and Pro zones, set by the [Workers request limit](https://developers.cloudflare.com/workers/platform/limits/#request-limits) |
+| Album size     | No fixed limit; archives over 4 GB use Zip64 automatically                                                                                           |
+| Emails         | Workers Paid plan, with 3,000 emails a month included                                                                                                |
+
+## Develop
+
+Vignette uses [Vite+](https://viteplus.dev) for everything. `vp dev` runs the real Workers runtime (workerd) through the Cloudflare Vite plugin, with local D1, R2, rate limiting and an email simulator that writes each message to disk.
+
+```sh
+vp install      # dependencies, plus Worker types from wrangler.jsonc
+vp dev          # http://localhost:5173 (complete setup at /admin)
+vp check        # format, lint and type check (Oxfmt, Oxlint, tsgo)
+vp test         # Vitest: ZIP writer (checked with unzip), EXIF, auth
+vp build        # Worker + static assets in dist/
+```
+
+```
+src/
+├── worker.tsx        Routes: public galleries, downloads, images, admin
+├── db.ts             D1 queries, settings and self-installing schema
+├── auth.ts           Password hashing, signed sessions and unlock tokens
+├── zip.ts            Streaming stored-ZIP writer with Zip64
+├── email.tsx         The client notification email
+├── views/            Server-rendered pages (Hono JSX)
+├── client/
+│   ├── gallery.ts    Viewer, info panel, keyboard and swipe
+│   ├── admin.ts      Upload pipeline: resize, watermark, EXIF, CRC-32
+│   ├── exif.ts       A small EXIF reader (never reads GPS)
+│   └── crc32.ts
+└── styles/           One stylesheet per surface, inlined into each page
+schema.sql            Applied automatically on first-run setup
+```
+
+## Credits
+
+Built with [Hono](https://hono.dev), [Vite+](https://viteplus.dev) and the [Cloudflare Vite plugin](https://developers.cloudflare.com/workers/vite-plugin/). Made with [Claude Code](https://claude.com/claude-code) and Claude Opus. The sample photos in the screenshots come from [Unsplash](https://unsplash.com) via [Lorem Picsum](https://picsum.photos). The camera details shown are sample data.
+
+## License
+
+[MIT](LICENSE)

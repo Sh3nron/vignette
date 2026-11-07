@@ -1,0 +1,175 @@
+import { env } from "cloudflare:workers";
+import schema from "../schema.sql?raw";
+
+export interface Brand {
+  name: string;
+  logo: number; // version stamp of the uploaded logo; 0 = none
+  website: string;
+  email: string;
+  phone: string;
+  bg: string;
+  accent: string;
+  font: "sans" | "serif";
+  wmOpacity: number;
+  wmPosition: "center" | "corner";
+  wmSize: number; // percent of image width
+  sender: string; // From address for client emails
+}
+
+export const defaultBrand: Brand = {
+  name: "",
+  logo: 0,
+  website: "",
+  email: "",
+  phone: "",
+  bg: "#111111",
+  accent: "#c9a26b",
+  font: "serif",
+  wmOpacity: 0.5,
+  wmPosition: "corner",
+  wmSize: 18,
+  sender: "",
+};
+
+export interface Auth {
+  hash: string;
+  secret: string;
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  email: string;
+  password: string | null;
+  created_at: number;
+}
+
+export interface Album {
+  id: string;
+  title: string;
+  description: string;
+  password: string | null;
+  downloads: number; // 0 view only, 1 web size, 2 full resolution
+  watermark: number; // 0 none, 1 gallery overlay, 2 burned in at upload
+  client_id: string | null;
+  cover: string | null;
+  created_at: number;
+  updated_at: number;
+  notified_at: number | null;
+}
+
+export interface Photo {
+  id: string;
+  album_id: string;
+  position: number;
+  name: string;
+  width: number;
+  height: number;
+  size: number;
+  crc: number;
+  web_size: number;
+  web_crc: number;
+  web_type: string;
+  color: string;
+  exif: string;
+}
+
+export const sql = (query: string, ...params: unknown[]) => env.DB.prepare(query).bind(...params);
+
+const missingSchema = (e: Error) => {
+  if (e.message.includes("no such table")) return [];
+  throw e;
+};
+
+export function parseConfig(rows: { k: string; v: string }[]) {
+  const map = Object.fromEntries(rows.map((r) => [r.k, JSON.parse(r.v)]));
+  return { brand: { ...defaultBrand, ...map.brand } as Brand, auth: map.auth as Auth | undefined };
+}
+
+/** Brand + auth in one read. Before first-run setup there is no schema, which is fine. */
+export const loadConfig = async () =>
+  parseConfig(
+    await sql("SELECT k, v FROM kv")
+      .all<{ k: string; v: string }>()
+      .then((r) => r.results, missingSchema),
+  );
+
+export const saveConfig = (key: "brand" | "auth", value: Brand | Auth) =>
+  sql(
+    "INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
+    key,
+    JSON.stringify(value),
+  ).run();
+
+/** Creates the schema and claims the instance. Returns false if it was already claimed. */
+export async function install(auth: Auth) {
+  await env.DB.batch(
+    schema
+      .split(";")
+      .map((s) => s.replace(/--.*$/gm, "").trim())
+      .filter(Boolean)
+      .map((s) => env.DB.prepare(s)),
+  );
+  const { meta } = await sql(
+    "INSERT INTO kv (k, v) VALUES ('auth', ?) ON CONFLICT DO NOTHING",
+    JSON.stringify(auth),
+  ).run();
+  return meta.changes === 1;
+}
+
+/** Everything a gallery request needs, in a single round trip to D1. */
+export async function loadAlbum(id: string) {
+  const [album, client, photos, config] = await env.DB.batch<unknown>([
+    sql("SELECT * FROM albums WHERE id = ?", id),
+    sql("SELECT c.* FROM clients c JOIN albums a ON a.client_id = c.id WHERE a.id = ?", id),
+    sql("SELECT * FROM photos WHERE album_id = ? ORDER BY position", id),
+    sql("SELECT k, v FROM kv"),
+  ]);
+  return {
+    album: album!.results[0] as Album | undefined,
+    client: client!.results[0] as Client | undefined,
+    photos: photos!.results as Photo[],
+    ...parseConfig(config!.results as { k: string; v: string }[]),
+  };
+}
+
+export type AlbumCard = Album & {
+  count: number;
+  bytes: number;
+  color: string | null;
+  locked: number;
+  client: string | null;
+};
+
+/** Album cards with photo counts, newest activity first; optionally just one client's. */
+const albumCards = `SELECT a.*, COUNT(p.id) AS count, COALESCE(SUM(p.size), 0) AS bytes,
+  (SELECT color FROM photos WHERE id = a.cover) AS color, c.name AS client,
+  (a.password IS NOT NULL OR c.password IS NOT NULL) AS locked
+  FROM albums a LEFT JOIN photos p ON p.album_id = a.id LEFT JOIN clients c ON c.id = a.client_id`;
+
+export const listAlbums = async () =>
+  (await sql(`${albumCards} GROUP BY a.id ORDER BY a.updated_at DESC`).all<AlbumCard>()).results;
+
+/** A client's portal: the client, their albums and the brand, in one round trip. */
+export async function loadClient(id: string) {
+  const [client, albums, config] = await env.DB.batch<unknown>([
+    sql("SELECT * FROM clients WHERE id = ?", id),
+    sql(`${albumCards} WHERE a.client_id = ? GROUP BY a.id ORDER BY a.created_at DESC`, id),
+    sql("SELECT k, v FROM kv"),
+  ]);
+  return {
+    client: client!.results[0] as Client | undefined,
+    albums: albums!.results as AlbumCard[],
+    ...parseConfig(config!.results as { k: string; v: string }[]),
+  };
+}
+
+/** Deletes every R2 object under a prefix, 1000 keys at a time. */
+export async function deletePrefix(prefix: string) {
+  for (let cursor: string | undefined; ;) {
+    const list = await env.BUCKET.list({ prefix, cursor });
+    if (list.objects.length) await env.BUCKET.delete(list.objects.map((o) => o.key));
+    if (!list.truncated) return;
+    cursor = list.cursor;
+  }
+}
