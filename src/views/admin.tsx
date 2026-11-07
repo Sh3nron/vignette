@@ -25,7 +25,7 @@ function Shell(props: { brand: Brand; title: string; flash?: string; children: C
       <header class="topbar">
         <a href="/admin" class="logo">
           <img src="/icon.png" alt="" width="26" height="26" />
-          Vignette
+          <span>Vignette</span>
         </a>
         <nav>
           <a href="/admin">Albums</a>

@@ -396,10 +396,26 @@ input[type="color"] {
   border-radius: 10px;
 }
 
+/* Touch screens have no hover, so photo tools are always shown. */
+@media (hover: none) {
+  .tools {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 900px) {
   .editor,
   .settings {
     grid-template-columns: 1fr;
+  }
+
+  /* On phones, sharing and settings come before a long photo grid; delete stays last. */
+  .side {
+    display: contents;
+  }
+
+  .side > :not(:last-child) {
+    order: -1;
   }
 }
 
@@ -410,5 +426,12 @@ input[type="color"] {
 
   .topbar nav {
     gap: 14px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 400px) {
+  .logo span {
+    display: none;
   }
 }
