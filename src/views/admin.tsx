@@ -24,7 +24,7 @@ function Shell(props: { brand: Brand; title: string; flash?: string; children: C
     >
       <header class="topbar">
         <a href="/admin" class="logo">
-          <img src="/favicon.svg" alt="" width="26" height="26" />
+          <img src="/icon.png" alt="" width="26" height="26" />
           Vignette
         </a>
         <nav>
@@ -52,7 +52,7 @@ export function AuthPage({ brand, setup, error }: { brand: Brand; setup: boolean
   return (
     <Page title="Vignette" brand={brand} css={css} vars={vars(brand)}>
       <main class="auth">
-        <img src="/favicon.svg" alt="" width="56" height="56" />
+        <img src="/icon.png" alt="" width="56" height="56" />
         <h1>{setup ? "Welcome to Vignette" : "Sign in"}</h1>
         <p class="muted">
           {setup

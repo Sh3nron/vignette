@@ -44,7 +44,7 @@ export function Page(props: {
           <meta name="robots" content="noindex, nofollow" />
           <meta name="theme-color" content={brand.bg} />
           <title>{props.title}</title>
-          <link rel="icon" href={logoUrl(brand) || "/favicon.svg"} />
+          <link rel="icon" href={logoUrl(brand) || "/icon.png"} />
           <style dangerouslySetInnerHTML={{ __html: (props.vars ?? theme(brand)) + base + props.css }} />
           {props.head}
           {props.script && <script type="module" src={script(props.script)} />}
