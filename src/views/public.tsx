@@ -1,3 +1,4 @@
+import { coverHeights } from "../db.ts";
 import type { Album, AlbumCard, Brand, Client, Photo } from "../db.ts";
 import { hasHd } from "../renditions.ts";
 import css from "../styles/gallery.css?inline";
@@ -133,7 +134,10 @@ export function Gallery(props: {
       script="gallery"
       bodyClass={album.downloads ? "" : "protect"}
     >
-      <header class="hero" style={`--c:${cover?.color ?? "#222"}`}>
+      <header
+        class={`hero hero-${Object.hasOwn(coverHeights, brand.cover) ? brand.cover : "half"}`}
+        style={`--c:${cover?.color ?? "#222"}`}
+      >
         <div
           class="hero-media"
           style={`view-transition-name:${coverName(album.id)}${cover ? `;background-image:url(${image(cover, "t")})` : ""}`}

@@ -19,7 +19,7 @@ The first stable release of Vignette.
 - Set up on first visit; albums, clients, uploads, cover photos and passwords
 - Album and client pages lead with their details; the link, copy buttons and email invitation open from a Share button
 - Photos are resized, watermarked and read for EXIF in your browser, so the Worker only stores them
-- Branding: logo, colours, contact details and 20 typefaces, with Google Fonts served from your own domain
+- Branding: logo, colours, contact details and 20 typefaces, with Google Fonts served from your own domain; choose a half (default), full or slim cover photo for your albums
 - Branded client emails through Cloudflare Email Sending
 - Settings → Diagnostics checks every Cloudflare service Vignette uses, sends a test email, and copies a report for a coding agent
 - Settings → Diagnostics → Updates says when a new stable release is out and how to install it

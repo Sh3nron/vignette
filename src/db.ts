@@ -1,6 +1,13 @@
 import { env } from "cloudflare:workers";
 import schema from "../schema.sql?raw";
 
+export const coverHeights = {
+  full: "Full",
+  half: "Half",
+  slim: "Slim",
+} as const;
+export type CoverHeight = keyof typeof coverHeights;
+
 export interface Brand {
   name: string;
   logo: number; // version stamp of the uploaded logo; 0 = none
@@ -10,6 +17,7 @@ export interface Brand {
   bg: string;
   accent: string;
   font: string; // a key of `typefaces` in views/layout.tsx
+  cover: CoverHeight; // how tall an album's cover photo is
   wmOpacity: number;
   wmPosition: "center" | "corner";
   wmSize: number; // percent of image width
@@ -25,6 +33,7 @@ export const defaultBrand: Brand = {
   bg: "#111111",
   accent: "#c9a26b",
   font: "serif",
+  cover: "half",
   wmOpacity: 0.5,
   wmPosition: "corner",
   wmSize: 18,
