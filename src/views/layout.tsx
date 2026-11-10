@@ -97,6 +97,8 @@ export function Page(props: {
   css: string;
   vars?: string;
   script?: "gallery" | "admin";
+  /** The dashboard's pages apply the saved light/dark choice before they are drawn. */
+  themed?: boolean;
   head?: Child;
   bodyClass?: string;
   children: Child;
@@ -117,6 +119,7 @@ export function Page(props: {
           <link rel="icon" href={logoUrl(brand) || "/icon.png"} />
           {font && <link rel="stylesheet" href={font} />}
           <style dangerouslySetInnerHTML={{ __html: (props.vars ?? theme(brand)) + base + props.css }} />
+          {props.themed && <script src="/theme.js" />}
           {props.head}
           {props.script && <script type="module" src={script(props.script)} />}
         </head>
@@ -152,6 +155,9 @@ const paths = {
   share: "M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5v7h14v-7",
   image: "M4 5h16v14H4zM4 15.5l4.5-4.5 4 4 2.5-2.5 5 5M15 9.4v.1",
   users: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0",
+  sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
+  moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+  monitor: "M3 5h18v11H3zM8 20h8M12 16v4",
 };
 
 export const Icon = ({ name }: { name: keyof typeof paths }) => (

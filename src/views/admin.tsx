@@ -30,9 +30,16 @@ import {
 /** A one-line message after a redirect: "Changes saved." or what went wrong. */
 type Flash = { text: string; error: boolean };
 
-const vars = (b: Brand) =>
-  ":root{color-scheme:light dark;--bg:light-dark(#f5f4f1,#0e0e10);--fg:light-dark(#1a1a1c,#ededed);" +
-  `--card:light-dark(#fff,#17171a);--accent:${b.accent};--on-accent:${brightness(b.accent) > 0.6 ? "#161616" : "#fff"};` +
+/**
+ * The dashboard's own look, whatever the photographer's brand: Lightroom's neutral greys, with
+ * Adobe blue marking where you are, what has focus and the one main action. The brand's accent
+ * colour belongs to their galleries, so it isn't used here.
+ */
+const vars =
+  // Dark unless the switch in the top bar says otherwise ("light", or "system" to follow the device).
+  ':root{color-scheme:dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="system"]{color-scheme:light dark}' +
+  ":root{--bg:light-dark(#e6e6e6,#0e0e10);--fg:light-dark(#2c2c2c,#ededed);" +
+  "--card:light-dark(#f5f5f5,#17171a);--accent:light-dark(#2680eb,#3b8df0);--on-accent:#fff;" +
   '--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}';
 
 const bytes = (n: number) =>
@@ -49,13 +56,7 @@ function Shell(props: { brand: Brand; title: string; section: Section; flash?: F
     </a>
   );
   return (
-    <Page
-      title={`${props.title} · Vignette`}
-      brand={props.brand}
-      css={css}
-      vars={vars(props.brand)}
-      script="admin"
-    >
+    <Page title={`${props.title} · Vignette`} brand={props.brand} css={css} vars={vars} script="admin" themed>
       <header class="topbar">
         <a href="/admin" class="logo">
           <img src="/icon.png" alt="" width="26" height="26" />
@@ -65,6 +66,7 @@ function Shell(props: { brand: Brand; title: string; section: Section; flash?: F
           {link("/admin", "albums", "Albums")}
           {link("/admin/clients", "clients", "Clients")}
           {link("/admin/settings", "settings", "Settings")}
+          <ThemeSwitch />
           <form method="post" action="/admin/logout">
             <button class="link">Log out</button>
           </form>
@@ -93,9 +95,25 @@ function Shell(props: { brand: Brand; title: string; section: Section; flash?: F
   );
 }
 
+/** Light, dark or follow the device: three icons in the top bar, the current one lit. */
+function ThemeSwitch() {
+  const mode = (name: "light" | "dark" | "system", icon: "sun" | "moon" | "monitor", label: string) => (
+    <button type="button" data-theme-set={name} title={label} aria-label={label} aria-pressed="false">
+      <Icon name={icon} />
+    </button>
+  );
+  return (
+    <div class="theme" role="group" aria-label="Colour theme">
+      {mode("light", "sun", "Light")}
+      {mode("system", "monitor", "Match system")}
+      {mode("dark", "moon", "Dark")}
+    </div>
+  );
+}
+
 export function AuthPage({ brand, setup, error }: { brand: Brand; setup: boolean; error?: string }) {
   return (
-    <Page title="Vignette" brand={brand} css={css} vars={vars(brand)}>
+    <Page title="Vignette" brand={brand} css={css} vars={vars} themed>
       <main class="auth">
         <img src="/icon.png" alt="" width="56" height="56" />
         {setup && <p class="step">Step 1 of 2</p>}
@@ -1126,7 +1144,7 @@ export function Welcome(props: {
 }) {
   const { brand, result } = props;
   return (
-    <Page title="Set up email · Vignette" brand={brand} css={css} vars={vars(brand)} script="admin">
+    <Page title="Set up email · Vignette" brand={brand} css={css} vars={vars} script="admin" themed>
       <main class="auth wide">
         <img src="/icon.png" alt="" width="56" height="56" />
         <p class="step">Step 2 of 2</p>

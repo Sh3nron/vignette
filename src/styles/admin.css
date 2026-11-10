@@ -1,6 +1,7 @@
 /*
- * The dashboard: a quiet, neutral workspace so the photos are the only colour on the page.
- * The brand's accent marks where you are and what has focus; actions are ink on paper.
+ * The dashboard: a quiet, neutral workspace so the photos are the only colour on the page, in
+ * the manner of Lightroom: cool grey panels with white fields and hairline borders, pill buttons,
+ * and Adobe blue for where you are, what has focus and the one main action on a page.
  */
 
 :root {
@@ -8,8 +9,8 @@
   --good: light-dark(#18794e, #3dd68c);
   --caution: light-dark(#a15c00, #f1a10d);
   --bad: light-dark(#cd2b31, #ff6369);
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 8px 24px -16px rgb(0 0 0 / 0.18);
-  --radius: 14px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+  --radius: 8px;
 }
 
 body {
@@ -70,11 +71,11 @@ fieldset {
 /* ——— Buttons and fields ——— */
 
 .btn {
-  min-height: 38px;
-  padding: 0.5em 1em;
-  border-radius: 10px;
+  min-height: 36px;
+  padding: 0.45em 1.15em;
+  border-color: color-mix(in oklab, var(--fg) 28%, var(--bg));
+  border-radius: 999px;
   background: var(--field);
-  box-shadow: 0 1px 1px rgb(0 0 0 / 0.04);
 }
 
 .btn:hover {
@@ -82,13 +83,14 @@ fieldset {
 }
 
 .btn.accent {
-  border-color: var(--fg);
-  background: var(--fg);
-  color: var(--bg);
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .btn.accent:hover {
-  background: color-mix(in oklab, var(--fg) 86%, var(--bg));
+  border-color: color-mix(in oklab, var(--accent) 84%, #000);
+  background: color-mix(in oklab, var(--accent) 84%, #000);
   filter: none;
 }
 
@@ -128,9 +130,9 @@ select,
 textarea {
   min-height: 40px;
   padding: 0.5em 0.8em;
-  border-color: color-mix(in oklab, var(--fg) 17%, var(--bg));
+  border-color: color-mix(in oklab, var(--fg) 22%, var(--bg));
+  border-radius: 6px;
   background-color: var(--field);
-  box-shadow: inset 0 1px 1px rgb(0 0 0 / 0.03);
 }
 
 input:hover,
@@ -325,7 +327,7 @@ input[type="checkbox"] {
   min-height: 60px;
   padding: 10px var(--gutter);
   border-bottom: 1px solid var(--line);
-  background: color-mix(in oklab, var(--bg) 80%, transparent);
+  background: color-mix(in oklab, var(--card) 90%, transparent);
   backdrop-filter: saturate(1.6) blur(16px);
   -webkit-backdrop-filter: saturate(1.6) blur(16px);
   /* Holds still while the page beneath it changes. */
@@ -357,7 +359,7 @@ input[type="checkbox"] {
 .topbar nav a,
 .topbar nav .link {
   padding: 7px 13px;
-  border-radius: 9px;
+  border-radius: 6px;
   transition:
     color var(--quick),
     background var(--quick);
@@ -370,9 +372,57 @@ input[type="checkbox"] {
 
 /* Where you are. The pill slides to the next section as the page changes. */
 .topbar nav a[aria-current] {
-  background: color-mix(in oklab, var(--fg) 7%, transparent);
-  color: var(--fg);
+  background: color-mix(in oklab, var(--accent) 13%, transparent);
+  color: color-mix(in oklab, var(--accent) 82%, var(--fg));
   view-transition-name: nav-current;
+}
+
+/* Light, match system, dark: one click each, the current one raised. */
+.theme {
+  display: flex;
+  gap: 1px;
+  margin-left: 8px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--soft);
+}
+
+.theme button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color var(--quick),
+    background var(--quick),
+    box-shadow var(--quick);
+}
+
+.theme button:hover {
+  color: var(--fg);
+}
+
+.theme .i {
+  width: 15px;
+  height: 15px;
+}
+
+:root:not([data-theme]) .theme [data-theme-set="dark"],
+:root[data-theme="dark"] .theme [data-theme-set="dark"],
+:root[data-theme="light"] .theme [data-theme-set="light"],
+:root[data-theme="system"] .theme [data-theme-set="system"] {
+  background: var(--field);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 2px rgb(0 0 0 / 0.2);
+  color: var(--accent);
 }
 
 /* Signing out sits apart from the places you can go. */
@@ -546,7 +596,7 @@ input[type="checkbox"] {
   gap: 12px;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--soft);
   font-size: 0.875rem;
 }
@@ -642,11 +692,11 @@ body:has(> .auth) {
   margin: 0 auto;
   padding: 36px 32px 32px;
   border: 1px solid var(--line);
-  border-radius: 20px;
+  border-radius: 12px;
   background: var(--card);
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.05),
-    0 30px 60px -30px rgb(0 0 0 / 0.3);
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 24px 48px -28px rgb(0 0 0 / 0.28);
   text-align: center;
   animation: rise var(--slow) var(--ease) both;
 }
@@ -1492,10 +1542,23 @@ body:has(> .auth) {
     padding-top: 24px;
   }
 
+  .topbar {
+    gap: 8px;
+  }
+
   .topbar nav a,
   .topbar nav .link {
-    padding: 7px 9px;
+    padding: 7px 6px;
     white-space: nowrap;
+  }
+
+  .theme {
+    margin-left: 4px;
+  }
+
+  .theme button {
+    width: 24px;
+    height: 24px;
   }
 
   .topbar nav form {
@@ -1544,5 +1607,35 @@ body:has(> .auth) {
 @media (max-width: 400px) {
   .logo span {
     display: none;
+  }
+
+  .topbar {
+    padding-inline: 12px;
+  }
+
+  .topbar nav {
+    font-size: 0.84rem;
+  }
+
+  .topbar nav a,
+  .topbar nav .link {
+    padding: 7px 4px;
+  }
+
+  .topbar nav form {
+    margin-left: 0;
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+@media (max-width: 340px) {
+  .theme {
+    margin-left: 0;
+  }
+
+  .theme button {
+    width: 22px;
+    height: 22px;
   }
 }

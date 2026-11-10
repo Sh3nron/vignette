@@ -60,6 +60,30 @@ test("a photographer sets up, uploads and shares; their client views and downloa
     await expect(page.getByLabel("Business name")).toHaveValue(studio);
   });
 
+  await test.step("the dashboard is dark unless chosen otherwise, and remembers the choice", async () => {
+    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const dark = "rgb(14, 14, 16)";
+    const light = "rgb(230, 230, 230)";
+    // The device asks for light, but nothing was chosen here: dark.
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.goto("/admin");
+    expect(await background()).toBe(dark);
+    await page.getByRole("button", { name: "Light", exact: true }).click();
+    await expect.poll(background).toBe(light);
+    // The choice is applied before the next page is drawn.
+    await page.reload();
+    expect(await background()).toBe(light);
+    // "Match system" follows the device.
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.getByRole("button", { name: "Match system" }).click();
+    await expect.poll(background).toBe(dark);
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(background).toBe(light);
+    await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await expect.poll(background).toBe(dark);
+    await page.emulateMedia({ colorScheme: null });
+  });
+
   await test.step("the cover photo height is a setting that is remembered", async () => {
     await page.goto("/admin/settings");
     const height = page.getByLabel("Cover photo height");
