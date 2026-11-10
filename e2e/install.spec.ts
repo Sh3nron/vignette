@@ -82,6 +82,17 @@ test("a photographer sets up, uploads and shares; their client views and downloa
     await expect(page.locator("#album-password")).toHaveValue(album.password);
   });
 
+  await test.step("Share opens a dialog with the album's link, and Esc closes it", async () => {
+    const dialog = page.getByRole("dialog", { name: `Share “${album.title}”` });
+    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByLabel("Link")).toHaveValue(new RegExp(`${albumUrl}$`));
+    await expect(dialog.getByRole("button", { name: "Copy link with password" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
   await test.step("a client gets a portal password and the album", async () => {
     await page.goto("/admin/clients");
     await page.getByLabel("New client name").fill(client.name);

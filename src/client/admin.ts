@@ -55,13 +55,31 @@ addEventListener("pageshow", () => {
   for (const el of document.querySelectorAll(".busy")) el.classList.remove("busy");
 });
 
-// A link or redirect to a folded panel ("#password") opens it, and the message about it moves
-// inside, where it's seen.
+// Dialogs open from buttons with `commandfor`, and close on Esc, the close button or a click
+// outside. Browsers do all of that natively now; this covers the ones that don't yet.
+if (!("command" in HTMLButtonElement.prototype))
+  addEventListener("click", (event) => {
+    const button = (event.target as Element).closest<HTMLButtonElement>("button[commandfor]");
+    const dialog = button && document.getElementById(button.getAttribute("commandfor")!);
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    if (button!.getAttribute("command") === "show-modal") dialog.showModal();
+    else dialog.close();
+  });
+if (!("closedBy" in HTMLDialogElement.prototype))
+  for (const dialog of document.querySelectorAll("dialog"))
+    dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
+
+// A link or redirect to a folded panel ("#password") or a dialog ("#share") opens it, and the
+// message about it moves inside, where it's seen.
 const opened = location.hash && document.getElementById(location.hash.slice(1));
+const flash = document.querySelector(".flash");
 if (opened instanceof HTMLDetailsElement) {
   opened.open = true;
-  const flash = document.querySelector(".flash");
   if (flash) opened.querySelector("form")?.prepend(flash);
+}
+if (opened instanceof HTMLDialogElement) {
+  if (flash) opened.querySelector(".stack")?.prepend(flash);
+  opened.showModal();
 }
 
 // Share panel: show the fields the chosen recipient needs (a new client's name and email, or an

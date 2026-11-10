@@ -142,6 +142,7 @@ const paths = {
   alert: "M12 9v4M12 16.5v.1M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   minus: "M6 12h12",
   refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5",
+  share: "M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5v7h14v-7",
 };
 
 export const Icon = ({ name }: { name: keyof typeof paths }) => (
