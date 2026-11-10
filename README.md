@@ -117,7 +117,21 @@ vp exec wrangler login
 vp run deploy
 ```
 
-Wrangler provisions the database and bucket on first deploy and writes their IDs back into `wrangler.jsonc`. Vignette creates its own tables when you complete setup at `/admin`.
+Wrangler creates the database and bucket on the first deploy, and later deploys reuse whichever ones the Worker is already bound to, so `wrangler.jsonc` never needs your IDs. Vignette creates its own tables when you complete setup at `/admin`.
+
+#### Your own settings
+
+To pin your database and bucket, or to deploy to your own domain, put only those values in `wrangler.local.jsonc` next to `wrangler.jsonc`. Git ignores the file, so a public fork never carries your account's details. Vignette lays it over `wrangler.jsonc` when it builds, matching bindings by name, so everything else, including bindings added in later releases, still comes from the committed config:
+
+```jsonc
+{
+  "d1_databases": [{ "binding": "DB", "database_id": "<your D1 database ID>" }],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "<your bucket>" }],
+  "routes": [{ "pattern": "gallery.yourstudio.com", "custom_domain": true }],
+}
+```
+
+`vp run deploy` picks it up automatically. Wrangler's D1 commands read `wrangler.jsonc` directly, so point them at the local file: `vp exec wrangler d1 execute DB --remote --config wrangler.local.jsonc --command "…"`.
 
 ### Updating
 

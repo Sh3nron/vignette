@@ -54,7 +54,7 @@ const database = () =>
         return {
           status: "fail",
           detail: `Tables missing: ${missing.join(", ")}.`,
-          fix: "Run the statements in schema.sql against the database (they are idempotent): wrangler d1 execute DB --remote --file schema.sql",
+          fix: "Run the statements in schema.sql against the database (they are idempotent): wrangler d1 execute DB --remote --file schema.sql (add --config wrangler.local.jsonc if the database ID is kept there)",
         };
       const counts = await bindings.DB.prepare(
         "SELECT (SELECT COUNT(*) FROM albums) AS albums, (SELECT COUNT(*) FROM photos) AS photos",
