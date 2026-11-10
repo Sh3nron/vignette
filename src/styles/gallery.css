@@ -457,16 +457,10 @@ img.brandmark {
   grid-template: auto 1fr / 1fr auto;
   /* --pull (0–1) is how far a swipe down has dragged the photo: the gallery shows through. */
   background: color-mix(in oklab, var(--bg) calc(100% - var(--pull, 0) * 85%), transparent);
-  animation: fade var(--standard) var(--ease) both;
 }
 
 .viewer[hidden] {
   display: none;
-}
-
-/* When the photo flies in from its tile, the view transition does the fading. */
-.morphing .viewer {
-  animation: none;
 }
 
 .frame {

@@ -146,7 +146,22 @@ async function visitAlbum(browser: Browser, url: string) {
   });
 
   await test.step("the viewer opens, steps through photos and closes", async () => {
+    // Watch every frame of the opening: once the photo has flown in, the viewer must stay put.
+    // (It once faded in a second time after landing, flashing the grid.)
+    const frames = page.evaluate(async () => {
+      const seen: number[] = [];
+      const start = performance.now();
+      while (performance.now() - start < 1500) {
+        await new Promise(requestAnimationFrame);
+        const viewer = document.getElementById("viewer")!;
+        if (!viewer.hidden) seen.push(Number(getComputedStyle(viewer).opacity));
+      }
+      return seen;
+    });
     await page.locator(".tile").first().click();
+    const opacities = await frames;
+    expect(opacities.length).toBeGreaterThan(10);
+    expect(Math.min(...opacities), "the viewer's opacity while opening").toBe(1);
     const viewer = page.locator("#viewer");
     await expect(viewer).toBeVisible();
     await expect(page.locator("#counter")).toHaveText(`1 / ${photos.length}`);

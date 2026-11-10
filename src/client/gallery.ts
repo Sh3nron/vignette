@@ -119,12 +119,15 @@ function morph(to: number) {
   if (!el || !thumb || !document.startViewTransition || reduced.matches) {
     show(to);
     if (!opening && el) present(el);
+    // No view transitions here: the viewer fades in instead. Never a CSS animation toggled by a
+    // class: removing the class when a transition ends would replay it, flashing the gallery.
+    if (opening && !reduced.matches)
+      viewer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: ease });
     return;
   }
   const cover = document.querySelector<HTMLElement>(".hero-media");
   const coverName = cover?.style.viewTransitionName ?? "";
   cover?.style.setProperty("view-transition-name", "none");
-  root.classList.add("morphing");
   root.classList.toggle("closing", !opening);
   // While the photo is in the air, its tile is an empty slot, not a block of its colour.
   el.style.backgroundColor = "transparent";
@@ -145,7 +148,7 @@ function morph(to: number) {
   void transition.finished.finally(() => {
     thumb.style.viewTransitionName = el.style.backgroundColor = "";
     cover?.style.setProperty("view-transition-name", coverName);
-    root.classList.remove("morphing", "closing");
+    root.classList.remove("closing");
   });
 }
 
