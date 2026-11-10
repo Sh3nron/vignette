@@ -60,6 +60,19 @@ test("a photographer sets up, uploads and shares; their client views and downloa
     await expect(page.getByLabel("Business name")).toHaveValue(studio);
   });
 
+  await test.step("the cover photo height is a setting that is remembered", async () => {
+    await page.goto("/admin/settings");
+    const height = page.getByLabel("Cover photo height");
+    await expect(height).toHaveValue("half");
+    // Ends on the slim cover, which the gallery below is checked against.
+    for (const value of ["full", "slim"]) {
+      await height.selectOption(value);
+      await page.getByRole("button", { name: "Save settings" }).click();
+      await expect(flash(page)).toHaveText("Settings saved.");
+      await expect(page.getByLabel("Cover photo height")).toHaveValue(value);
+    }
+  });
+
   await test.step("an album is created and photos upload", async () => {
     await page.goto("/admin");
     await page.getByLabel("New album title").fill(album.title);
@@ -148,6 +161,10 @@ async function visitAlbum(browser: Browser, url: string) {
   await test.step("the gallery shows every photo", async () => {
     await expect(page.getByRole("heading", { level: 1, name: album.title })).toBeVisible();
     await expect(page.locator(".brandmark").first()).toHaveText(studio, { ignoreCase: true });
+    // The slim cover is far shorter than the full one, which fills most of the screen.
+    const hero = await page.locator(".hero.hero-slim").boundingBox();
+    expect(hero?.height).toBeGreaterThan(150);
+    expect(hero?.height).toBeLessThan(280);
     const tiles = page.locator(".tile img");
     await expect(tiles).toHaveCount(photos.length);
     for (const img of await tiles.all()) {

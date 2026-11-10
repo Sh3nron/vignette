@@ -1,4 +1,5 @@
 import type { Child } from "hono/jsx";
+import { coverHeights } from "../db.ts";
 import type { Album, AlbumCard, Brand, Client, Photo } from "../db.ts";
 import type { Check } from "../diagnostics.ts";
 import type { RebuildPlan } from "../rebuild.ts";
@@ -758,6 +759,16 @@ export function Settings(props: { brand: Brand; plan: RebuildPlan; flash?: Flash
             <strong>Summer in Lisbon</strong>
             <span>Thank you for a wonderful day. Your photos are ready.</span>
           </div>
+
+          <Field label="Cover photo height" hint="How tall the photo at the top of each album is.">
+            <select name="cover">
+              {Object.entries(coverHeights).map(([key, label]) => (
+                <option value={key} selected={brand.cover === key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
 
           <h2>Watermark</h2>
           <div class="pair">

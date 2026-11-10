@@ -17,7 +17,9 @@ import {
   type Auth,
   type Brand,
   type Client,
+  type CoverHeight,
   type Photo,
+  coverHeights,
   deletePrefix,
   imageAccess,
   install,
@@ -971,6 +973,10 @@ app.post("/admin/settings", async (c) => {
     bg: color("bg"),
     accent: color("accent"),
     font: typeof form.font === "string" && Object.hasOwn(typefaces, form.font) ? form.font : old.font,
+    cover:
+      typeof form.cover === "string" && Object.hasOwn(coverHeights, form.cover)
+        ? (form.cover as CoverHeight)
+        : old.cover,
     wmPosition: form.wmPosition === "center" ? "center" : "corner",
     wmSize: number("wmSize", 5, 80),
     wmOpacity: number("wmOpacity", 0.1, 1),
