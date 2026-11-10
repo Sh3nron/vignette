@@ -135,7 +135,7 @@ To pin your database and bucket, or to deploy to your own domain, put only those
 
 ### Updating
 
-Pull the latest version and deploy again (`vp run deploy`, or let Cloudflare rebuild your fork). There are no manual steps:
+The admin footer shows which version you're running. **Settings → Diagnostics → Updates** checks GitHub for a newer one and, when there is, gives you the commands to run and instructions to paste into a coding agent. Pull the latest version and deploy again (`vp run deploy`, or let Cloudflare rebuild your fork). There are no manual steps:
 
 - **Database changes apply themselves.** Each install records which schema migrations it has run (`migrations` in `src/db.ts`), and the Worker applies any new ones on its first request after a deploy.
 - **Photos catch up with one click.** When a release changes how photos are stored, such as the high-resolution copies added in this version, photos uploaded earlier are listed under **Settings → Photos** (and on the Albums page and in Diagnostics). **Rebuild** remakes them from the originals. Cloudflare does each photo it can through the [Images binding](https://developers.cloudflare.com/images/transform-images/bindings/), with nothing to download (5,000 free operations a month, about three per photo; Settings shows the estimate first). Your browser does the rest, the same way uploads are processed: originals over 20 MB, albums with a burned-in watermark, and everything if the binding is unavailable or the free allowance runs out on a Free plan. Image URLs carry a version, so visitors and the edge cache pick up the new files right away.
@@ -156,7 +156,7 @@ First-run setup asks for the sender address (something like `gallery@yourstudio.
 
 ### Diagnostics
 
-**Settings → Diagnostics** checks the D1 database, R2 storage (a write, read and delete), the newest photos' files, the edge cache, rate limiting and email setup, and can send a test email. Anything broken comes with a plain-language fix and links to the Cloudflare docs. **Copy report for an AI agent** copies the results as Markdown, with enough context for a coding agent working in your repository to fix them.
+**Settings → Diagnostics** runs as you open it. It checks the D1 database, R2 storage (a write, read and delete), the newest photos' files, the edge cache, rate limiting and email setup, and can send a test email. Anything broken comes with a plain-language fix and links to the Cloudflare docs. **Copy report for an AI agent** copies the results as Markdown, with enough context for a coding agent working in your repository to fix them.
 
 ## How it works
 

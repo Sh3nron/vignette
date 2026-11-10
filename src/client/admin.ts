@@ -28,13 +28,41 @@ addEventListener("click", (event) => {
   }
   if (copy) {
     const label = el.lastChild!;
-    const text = label.textContent;
+    const path = el.querySelector("path");
+    const [text, icon] = [label.textContent, path?.getAttribute("d")];
     void navigator.clipboard.writeText(copy).then(() => {
       label.textContent = " Copied";
-      setTimeout(() => (label.textContent = text), 1600);
+      path?.setAttribute("d", tick);
+      el.classList.add("copied");
+      setTimeout(() => {
+        label.textContent = text;
+        if (icon) path?.setAttribute("d", icon);
+        el.classList.remove("copied");
+      }, 1600);
     });
   }
 });
+
+const tick = "M5 12.5l4.5 4.5L19 7.5";
+
+// A submitted form's button shows a spinner and can't be pressed twice while the server works.
+addEventListener("submit", (event) => {
+  const button = (event as SubmitEvent).submitter;
+  if (!event.defaultPrevented && button?.classList.contains("btn")) button.classList.add("busy");
+});
+// Coming back with the back button restores the page as it was left, spinner and all.
+addEventListener("pageshow", () => {
+  for (const el of document.querySelectorAll(".busy")) el.classList.remove("busy");
+});
+
+// A link or redirect to a folded panel ("#password") opens it, and the message about it moves
+// inside, where it's seen.
+const opened = location.hash && document.getElementById(location.hash.slice(1));
+if (opened instanceof HTMLDetailsElement) {
+  opened.open = true;
+  const flash = document.querySelector(".flash");
+  if (flash) opened.querySelector("form")?.prepend(flash);
+}
 
 // Share panel: show the fields the chosen recipient needs (a new client's name and email, or an
 // existing client's missing email) and the password checkbox when the album would be locked.
@@ -76,6 +104,7 @@ if (zone) {
   zone.ondragleave = () => zone.classList.remove("over");
   zone.ondrop = (e) => {
     e.preventDefault();
+    zone.classList.remove("over");
     void upload([...e.dataTransfer!.files]);
   };
 }
@@ -96,6 +125,7 @@ async function upload(selected: File[]) {
 
   onbeforeunload = () => true;
   progress.hidden = false;
+  zone!.classList.add("busy");
   const report = () => {
     progress.value = done / files.length;
     status.textContent = `Uploaded ${done} of ${files.length}`;

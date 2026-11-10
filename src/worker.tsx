@@ -33,7 +33,16 @@ import {
 } from "./db.ts";
 import { diagnose, report } from "./diagnostics.ts";
 import { emailError, isEmail, sendInvite, sendTest } from "./email.tsx";
-import { Albums, AuthPage, ClientEditor, Clients, Editor, Settings, Welcome } from "./views/admin.tsx";
+import {
+  Albums,
+  AuthPage,
+  ClientEditor,
+  Clients,
+  Diagnostics,
+  Editor,
+  Settings,
+  Welcome,
+} from "./views/admin.tsx";
 import {
   cloudBlocker,
   freeOps,
@@ -46,6 +55,7 @@ import {
 import { renditions } from "./renditions.ts";
 import { imageUrl, typefaces, watermarkFor } from "./views/layout.tsx";
 import { Gallery, Gate, Home, NotFound, Portal } from "./views/public.tsx";
+import { checkForUpdates } from "./version.ts";
 import { planZip, writeZip } from "./zip.ts";
 
 type App = { Variables: { brand: Brand; auth: Auth } };
@@ -79,8 +89,9 @@ const flash = (c: Context) => {
   const text = c.req.query("m");
   return text ? { text, error: c.req.query("e") === "1" } : undefined;
 };
-const back = (c: Context, path: string, message: string, error = false) =>
-  c.redirect(`${path}?m=${encodeURIComponent(message)}${error ? "&e=1" : ""}`, 303);
+/** Redirects with a flash message; `hash` lands on (and opens) the part of the page it's about. */
+const back = (c: Context, path: string, message: string, error = false, hash = "") =>
+  c.redirect(`${path}?m=${encodeURIComponent(message)}${error ? "&e=1" : ""}${hash && `#${hash}`}`, 303);
 const limited = async (key: string) => !(await env.LIMITER.limit({ key })).success;
 const ip = (c: Context) => c.req.header("cf-connecting-ip") ?? "local";
 const attachment = (name: string) => `attachment; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -872,27 +883,31 @@ app.post("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/rebuilt", async (c) => {
   return c.body(null, 204);
 });
 
-/** Settings, with diagnostics when asked for: `?diagnose`, or a test email posted below. */
-async function settings(c: Context<App>, testTo?: string) {
+app.get("/admin/settings", async (c) =>
+  c.html(<Settings brand={c.get("brand")} plan={await rebuildPlan()} flash={flash(c)} />),
+);
+
+/** Settings → Diagnostics runs every check as it opens; posting an address also sends a test email. */
+async function diagnostics(c: Context<App>, testTo?: string) {
   const brand = c.get("brand");
-  const [checks, plan] = await Promise.all([
-    testTo !== undefined || c.req.query("diagnose") !== undefined
-      ? diagnose({ origin: origin(c), brand, testTo })
-      : undefined,
-    rebuildPlan(),
+  const [checks, updates] = await Promise.all([
+    diagnose({ origin: origin(c), brand, testTo }),
+    checkForUpdates(),
   ]);
   return c.html(
-    <Settings
+    <Diagnostics
       brand={brand}
-      plan={plan}
+      checks={checks}
+      report={report(checks, origin(c))}
+      updates={updates}
+      testTo={testTo}
       flash={flash(c)}
-      diagnostics={checks && { checks, report: report(checks, origin(c)), testTo }}
     />,
   );
 }
 
-app.get("/admin/settings", (c) => settings(c));
-app.post("/admin/settings/diagnostics", async (c) => settings(c, field(await c.req.parseBody(), "to")));
+app.get("/admin/settings/diagnostics", (c) => diagnostics(c));
+app.post("/admin/settings/diagnostics", async (c) => diagnostics(c, field(await c.req.parseBody(), "to")));
 
 /** Step two of first-run setup: who client emails come from, proven with a test email. */
 app.get("/admin/welcome", (c) => c.html(<Welcome brand={c.get("brand")} />));
@@ -971,8 +986,8 @@ app.post("/admin/password", async (c) => {
   const form = await c.req.parseBody();
   const password = field(form, "password");
   if (!(await checkPassword(field(form, "current"), c.get("auth").hash)))
-    return back(c, "/admin/settings", "Your current password is incorrect.");
-  if (password.length < 8) return back(c, "/admin/settings", "Use at least 8 characters.");
+    return back(c, "/admin/settings", "Your current password is incorrect.", true, "password");
+  if (password.length < 8) return back(c, "/admin/settings", "Use at least 8 characters.", true, "password");
   const auth = { hash: await hashPassword(password), secret: randomSecret() };
   await saveConfig("auth", auth);
   return signIn(c, auth.secret);

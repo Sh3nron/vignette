@@ -19,6 +19,45 @@
   margin-bottom: 20px;
 }
 
+/* Arrival: each line rises in reading order, a beat apart. */
+.card > * {
+  animation: rise var(--slow) var(--ease) both;
+}
+
+.card > :nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.card > :nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.card > :nth-child(4) {
+  animation-delay: 210ms;
+}
+
+.card > :nth-child(n + 5) {
+  animation-delay: 280ms;
+}
+
+/* A wrong password: the page is already known, so nothing re-enters; the form shakes instead. */
+.card:has(> .error) > * {
+  animation: none;
+}
+
+.card > .error {
+  animation: rise var(--standard) var(--ease) both;
+}
+
+.card:has(> .error) .unlock {
+  animation: shake 380ms var(--ease-in-out);
+}
+
+.card:has(> .error) input {
+  border-color: #e5484d;
+  box-shadow: 0 0 0 3px rgb(229 72 77 / 0.2);
+}
+
 .card h1 {
   font-size: 2rem;
 }
@@ -71,7 +110,7 @@ img.brandmark {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  transition: color 0.2s;
+  transition: color var(--quick);
 }
 
 .contact a:hover {
@@ -89,11 +128,23 @@ img.brandmark {
   color: #fff;
 }
 
-.hero > img {
+/*
+ * The cover: its thumbnail (already cached from the portal or the grid) fills in while the
+ * full-size image loads, and the whole box morphs from the album card on the portal.
+ */
+.hero-media {
+  view-transition-class: photo;
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--c) center / cover;
+}
+
+.hero-media > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  animation: settle 1.6s var(--ease) both;
+  animation: settle 2.4s var(--ease) both;
 }
 
 .hero::after {
@@ -107,8 +158,55 @@ img.brandmark {
 
 @keyframes settle {
   from {
+    scale: 1.06;
+  }
+}
+
+/* The title lands after the photo: crumb, date, then the name, a beat apart. */
+.hero .title > * {
+  animation: rise 900ms var(--ease) both;
+  animation-delay: 250ms;
+}
+
+.hero .title > :nth-last-child(2) {
+  animation-delay: 330ms;
+}
+
+.hero .title > :last-child {
+  animation-delay: 410ms;
+}
+
+.hero .bar {
+  animation: fade 900ms var(--ease) 450ms both;
+}
+
+/* Depth on scroll: the photo drifts at a third of the page's speed and the title lifts away. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-media {
+      animation: drift linear both;
+      animation-timeline: scroll();
+      animation-range: 0 100svh;
+    }
+
+    .hero .title {
+      animation: lift linear both;
+      animation-timeline: scroll();
+      animation-range: 0 60svh;
+    }
+  }
+}
+
+@keyframes drift {
+  to {
+    translate: 0 30%;
+  }
+}
+
+@keyframes lift {
+  to {
     opacity: 0;
-    transform: scale(1.04);
+    translate: 0 -48px;
   }
 }
 
@@ -154,10 +252,19 @@ img.brandmark {
   margin-bottom: 18px;
   font-size: 0.85rem;
   opacity: 0.85;
+  transition: opacity var(--quick);
+}
+
+.crumb .i {
+  transition: translate var(--standard) var(--ease);
 }
 
 .crumb:hover {
   opacity: 1;
+}
+
+.crumb:hover .i {
+  translate: -3px 0;
 }
 
 .btn.glass {
@@ -173,6 +280,7 @@ img.brandmark {
 }
 
 .intro {
+  animation: rise 900ms var(--ease) 500ms both;
   max-width: 680px;
   margin: clamp(40px, 7vw, 80px) auto 0;
   padding: 0 var(--gutter);
@@ -200,20 +308,35 @@ img.brandmark {
   flex: calc(var(--r) * 100) 1 calc(var(--r) * var(--row));
   aspect-ratio: var(--r);
   overflow: hidden;
+  transition:
+    opacity var(--slow) var(--ease) var(--delay, 0ms),
+    translate 800ms var(--ease) var(--delay, 0ms);
 }
 
+/* Set by gallery.ts on tiles still below the fold; they rise in as they scroll into view. */
+.tile.pending {
+  opacity: 0;
+  translate: 0 28px;
+}
+
+/* Photos fade up out of their average colour instead of popping in. */
 .tile img {
+  view-transition-class: photo;
   width: 100%;
   height: 100%;
   object-fit: cover;
   transition:
-    transform 0.6s var(--ease),
-    opacity 0.3s;
+    scale 900ms var(--ease),
+    opacity var(--slow) var(--ease);
 }
 
-.tile:hover img {
-  transform: scale(1.025);
-  opacity: 0.92;
+.tile img.loading {
+  opacity: 0;
+}
+
+.tile:hover img,
+.tile:focus-visible img {
+  scale: 1.035;
 }
 
 .empty {
@@ -244,6 +367,35 @@ img.brandmark {
   margin-bottom: clamp(40px, 7vw, 80px);
 }
 
+.portal-head > * {
+  animation: rise 800ms var(--ease) both;
+}
+
+.portal-head > :nth-child(2) {
+  animation-delay: 80ms;
+}
+
+.portal-head > :nth-child(3) {
+  animation-delay: 160ms;
+}
+
+/* Album cards follow the heading in reading order; the budget stops after six. */
+.albums > * {
+  animation: rise 800ms var(--ease) 240ms both;
+}
+
+.albums > :nth-child(2) {
+  animation-delay: 320ms;
+}
+
+.albums > :nth-child(3) {
+  animation-delay: 400ms;
+}
+
+.albums > :nth-child(n + 4) {
+  animation-delay: 480ms;
+}
+
 .portal-head h1 {
   font-size: clamp(2.4rem, 6vw, 4.4rem);
   text-wrap: balance;
@@ -261,6 +413,7 @@ img.brandmark {
 .album h2 {
   margin-top: 16px;
   font-size: 1.35rem;
+  transition: color var(--quick);
 }
 
 .album p {
@@ -269,6 +422,7 @@ img.brandmark {
 }
 
 .album-cover {
+  view-transition-class: photo;
   aspect-ratio: 4 / 3;
   overflow: hidden;
 }
@@ -277,11 +431,16 @@ img.brandmark {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transition: transform 0.8s var(--ease);
+  transition: scale 900ms var(--ease);
 }
 
-.album:hover .album-cover img {
-  transform: scale(1.03);
+.album:hover .album-cover img,
+.album:focus-visible .album-cover img {
+  scale: 1.04;
+}
+
+.album:hover h2 {
+  color: var(--accent);
 }
 
 /* ——— Viewer ——— */
@@ -296,18 +455,54 @@ img.brandmark {
   z-index: 10;
   display: grid;
   grid-template: auto 1fr / 1fr auto;
-  background: var(--bg);
-  animation: fade 0.25s ease both;
+  /* --pull (0–1) is how far a swipe down has dragged the photo: the gallery shows through. */
+  background: color-mix(in oklab, var(--bg) calc(100% - var(--pull, 0) * 85%), transparent);
+  animation: fade var(--standard) var(--ease) both;
 }
 
 .viewer[hidden] {
   display: none;
 }
 
-@keyframes fade {
-  from {
-    opacity: 0;
-  }
+/* When the photo flies in from its tile, the view transition does the fading. */
+.morphing .viewer {
+  animation: none;
+}
+
+.frame {
+  view-transition-name: photo;
+  view-transition-class: photo;
+}
+
+/* Putting a photo away is quicker than bringing it out. */
+.closing::view-transition-group(photo) {
+  animation-duration: 340ms;
+}
+
+/* The bar and arrows follow the photo in, and step aside while it's being dragged. */
+.viewer-bar,
+.nav {
+  animation: fade 400ms var(--ease) 150ms backwards;
+}
+
+.viewer-bar {
+  transition: opacity var(--quick);
+}
+
+.dragging .viewer-bar,
+.dragging .nav {
+  opacity: 0;
+}
+
+/* After a few still seconds with a mouse, everything but the photo fades away. */
+.viewer.idle {
+  cursor: none;
+}
+
+.viewer.idle .viewer-bar,
+.viewer.idle .nav {
+  opacity: 0;
+  transition: opacity 700ms var(--ease-in);
 }
 
 .viewer-bar {
@@ -335,7 +530,14 @@ img.brandmark {
   background: transparent;
   font-size: 1.15rem;
   cursor: pointer;
-  transition: background 0.2s;
+  transition:
+    background var(--quick),
+    scale 250ms var(--ease);
+}
+
+.icon-btn:active {
+  scale: 0.9;
+  transition-duration: var(--quick), 60ms;
 }
 
 .icon-btn:hover,
@@ -364,6 +566,16 @@ img.brandmark {
   -webkit-user-drag: none;
 }
 
+/* Swipes belong to gallery.ts, pinches to the browser; once zoomed in, panning does too. */
+.stage {
+  touch-action: pinch-zoom;
+  overscroll-behavior: contain;
+}
+
+.zoomed .stage {
+  touch-action: auto;
+}
+
 .nav {
   position: absolute;
   top: 50%;
@@ -378,11 +590,23 @@ img.brandmark {
   font-size: 1.5rem;
   opacity: 0.55;
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition: opacity var(--quick);
+}
+
+.nav .i {
+  transition: translate var(--standard) var(--ease);
 }
 
 .nav:hover {
   opacity: 1;
+}
+
+.prev:hover .i {
+  translate: -3px 0;
+}
+
+.next:hover .i {
+  translate: 3px 0;
 }
 
 .prev {
@@ -432,8 +656,8 @@ img.brandmark {
   overflow: hidden;
   border-left: 1px solid transparent;
   transition:
-    width 0.4s var(--ease),
-    border-color 0.4s;
+    width 450ms var(--ease),
+    border-color 450ms;
 }
 
 .info > div {
@@ -446,15 +670,34 @@ img.brandmark {
   border-color: var(--line);
 }
 
+/* The details follow the panel in a beat later, and leave quickly when it closes. */
+.info > div > * {
+  opacity: 0;
+  translate: 16px 0;
+  transition:
+    opacity var(--quick) var(--ease-in),
+    translate var(--quick) var(--ease-in);
+}
+
+.show-info .info > div > * {
+  opacity: 1;
+  translate: none;
+  transition:
+    opacity 500ms var(--ease) 120ms,
+    translate 600ms var(--ease) 120ms;
+}
+
+.show-info .info dl {
+  transition-delay: 180ms;
+}
+
 .info h2 {
-  margin-bottom: 22px;
+  margin-bottom: 26px;
   font-size: 1.1rem;
   overflow-wrap: anywhere;
 }
 
 .info dl {
-  display: grid;
-  gap: 14px;
   margin: 0;
 }
 
@@ -465,8 +708,12 @@ img.brandmark {
   color: var(--muted);
 }
 
+.info dt:not(:first-child) {
+  margin-top: 18px;
+}
+
 .info dd {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
 }
 
 @media (max-width: 720px) {
@@ -485,12 +732,29 @@ img.brandmark {
     border-top: 1px solid var(--line);
     border-radius: 18px 18px 0 0;
     background: var(--bg);
+    box-shadow: 0 -20px 40px -24px rgb(0 0 0 / 0.5);
     transform: translateY(100%);
-    transition: transform 0.4s var(--ease);
+    transition: transform 280ms var(--ease-in);
   }
 
   .show-info .info {
     transform: none;
+    transition: transform 450ms var(--ease);
+  }
+
+  /* A grab handle: the sheet can be dragged back down. */
+  .info::before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 4px;
+    margin: 10px auto 6px;
+    border-radius: 2px;
+    background: var(--line);
+  }
+
+  .info > div > * {
+    translate: 0 12px;
   }
 
   .show-info .stage {
@@ -499,6 +763,7 @@ img.brandmark {
 
   .info > div {
     width: auto;
+    padding-top: 12px;
     padding-bottom: max(28px, env(safe-area-inset-bottom));
   }
 }

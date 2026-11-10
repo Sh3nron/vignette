@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import jsonc from "jsonc-parser";
@@ -43,7 +44,29 @@ function withLocal(config: Record<string, unknown>) {
   }
 }
 
+/**
+ * The version the admin shows and checks for updates against: package.json's, plus the commit
+ * it was built from (Cloudflare's builds say which; a local build asks git; neither is fine).
+ */
+function commit() {
+  const sha = process.env.WORKERS_CI_COMMIT_SHA ?? process.env.GITHUB_SHA;
+  if (sha) return sha.slice(0, 7);
+  try {
+    return execSync("git rev-parse --short=7 HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
+const { version } = JSON.parse(readFileSync("package.json", "utf8")) as { version: string };
+
 export default defineConfig(({ mode }) => ({
+  define: {
+    __VERSION__: JSON.stringify(version),
+    __COMMIT__: JSON.stringify(commit()),
+  },
   // Unit tests are pure functions; only dev and build need the Workers runtime.
   plugins: mode === "test" ? [] : [cloudflare({ config: withLocal })],
   environments: {
