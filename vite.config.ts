@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { cloudflare } from "@cloudflare/vite-plugin";
+import jsonc from "jsonc-parser";
 import { defineConfig } from "vite-plus";
 
 /**
@@ -10,13 +11,16 @@ import { defineConfig } from "vite-plus";
  */
 const localConfig = "wrangler.local.jsonc";
 
-/** Reads JSONC (comments and trailing commas allowed), leaving string contents alone. */
-const readJsonc = (path: string) =>
-  JSON.parse(
-    readFileSync(path, "utf8")
-      .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, text) => text ?? "")
-      .replace(/("(?:\\.|[^"\\])*")|,(\s*[}\]])/g, (_, text, close) => text ?? close),
-  ) as Record<string, unknown>;
+/** Reads JSONC (comments and trailing commas allowed, as Wrangler accepts) and fails loudly on a typo. */
+function readJsonc(path: string) {
+  const errors: jsonc.ParseError[] = [];
+  const value = jsonc.parse(readFileSync(path, "utf8"), errors, { allowTrailingComma: true });
+  if (errors.length) {
+    const [{ error, offset }] = errors;
+    throw new Error(`${path} isn't valid JSONC: ${jsonc.printParseErrorCode(error)} at character ${offset}`);
+  }
+  return value as Record<string, unknown>;
+}
 
 /**
  * Lays the local settings over wrangler.jsonc. Binding lists merge entry by entry, matched on
