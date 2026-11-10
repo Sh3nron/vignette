@@ -12,6 +12,8 @@
     "test": "vp test",
     "deploy": "vp build && wrangler deploy",
     "e2e": "playwright test --config e2e/playwright.config.ts",
+    "site:dev": "wrangler dev --config site/wrangler.jsonc --port 8788",
+    "site:deploy": "wrangler deploy --config site/wrangler.jsonc",
     "release": "node scripts/release.ts",
     "prepare": "wrangler types"
   },

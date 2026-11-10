@@ -4,6 +4,11 @@ Every change people will notice, newest first. The Release workflow turns the **
 
 ## Unreleased
 
+- A fresh look for the dashboard: calmer colours, clearer fields and buttons, tidier album cards and a sign-in page to match, in light and dark
+- Settings are grouped into Brand, Gallery theme, Watermark and Email, and Save stays in reach at the bottom of the screen as you scroll
+- Galleries are more refined: dates, counts and photo details are set in a clean sans-serif beside your typeface, the photo grid fits more photos per row on wide screens, and your message to the client is set off with a line in your accent colour
+- The password page and client portals are more polished, with your accent colour on the lock and a card around the form
+
 ## [1.0.0] - 2026-11-10
 
 The first stable release of Vignette.

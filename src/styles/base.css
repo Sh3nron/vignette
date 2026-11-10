@@ -136,6 +136,7 @@ input,
 select,
 textarea {
   font: inherit;
+  font-family: var(--ui, var(--font));
   color: inherit;
 }
 
@@ -163,6 +164,7 @@ textarea {
   border: 1px solid var(--line);
   border-radius: 999px;
   background: transparent;
+  font-family: var(--ui, var(--font));
   font-size: 0.875rem;
   font-weight: 500;
   letter-spacing: 0.01em;

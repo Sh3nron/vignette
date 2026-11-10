@@ -102,10 +102,11 @@ const fontSelect = document.querySelector<HTMLSelectElement>("select[data-font-p
 if (fontSelect) {
   const preview = document.getElementById(fontSelect.dataset.fontPreview!)!;
   const show = () => {
-    const { stack, css } = fontSelect.selectedOptions[0]!.dataset;
+    const { stack, css, ui } = fontSelect.selectedOptions[0]!.dataset;
     if (css && !document.querySelector(`link[href="${css}"]`))
       document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: css }));
     preview.style.fontFamily = stack!;
+    preview.style.setProperty("--ui", ui!);
   };
   fontSelect.onchange = show;
   show();

@@ -56,9 +56,16 @@ export const brightness = (hex: string) => {
   return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
 };
 
+/**
+ * Small print (dates, counts, buttons, photo details) is set in the device's sans-serif when the
+ * brand's typeface is a serif, the way a magazine pairs them; a sans-serif brand uses its own.
+ */
+export const uiStack = (stack: string) => (stack.endsWith("sans-serif") ? stack : sans);
+
 export const theme = (b: Brand) =>
   `:root{--bg:${b.bg};--fg:${brightness(b.bg) > 0.6 ? "#161616" : "#f2efe9"};--accent:${b.accent};` +
-  `--on-accent:${brightness(b.accent) > 0.6 ? "#161616" : "#fff"};--font:${typeface(b).stack}}`;
+  `--on-accent:${brightness(b.accent) > 0.6 ? "#161616" : "#fff"};--font:${typeface(b).stack};` +
+  `--ui:${uiStack(typeface(b).stack)}}`;
 
 export type Size = "t" | "d" | "h";
 
@@ -143,6 +150,8 @@ const paths = {
   minus: "M6 12h12",
   refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5",
   share: "M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5v7h14v-7",
+  image: "M4 5h16v14H4zM4 15.5l4.5-4.5 4 4 2.5-2.5 5 5M15 9.4v.1",
+  users: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5a7.5 7.5 0 0 1 15 0",
 };
 
 export const Icon = ({ name }: { name: keyof typeof paths }) => (
