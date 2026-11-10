@@ -1,6 +1,6 @@
 {
   "name": "vignette",
-  "version": "1.0.0-dev",
+  "version": "1.0.0-rc.3",
   "private": true,
   "description": "Beautiful, password-protected client photo galleries on Cloudflare's edge.",
   "license": "MIT",
