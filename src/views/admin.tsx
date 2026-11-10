@@ -4,7 +4,16 @@ import type { Check } from "../diagnostics.ts";
 import type { RebuildPlan } from "../rebuild.ts";
 import { docs } from "../email.tsx";
 import css from "../styles/admin.css?inline";
-import { agentPrompt, commit, upstream, version, type UpdateCheck } from "../version.ts";
+import {
+  agentPrompt,
+  channel,
+  commit,
+  updateCommands,
+  upstream,
+  version,
+  type Release,
+  type UpdateCheck,
+} from "../version.ts";
 import { brightness, fontCss, Icon, imageUrl, logoUrl, Page, typefaces, watermarkFor } from "./layout.tsx";
 
 /** A one-line message after a redirect: "Changes saved." or what went wrong. */
@@ -858,9 +867,23 @@ export function Diagnostics(props: {
   );
 }
 
-/** The running version against the newest published one, and how to update. */
+/** The running version against the newest stable release, and how to update. */
 function Updates({ updates }: { updates: UpdateCheck }) {
-  const steps = `git pull ${upstream} main\nvp install\nvp run deploy`;
+  const latest = "error" in updates ? undefined : updates.latest;
+  const available = "error" in updates ? false : updates.available;
+  const badge = available ? (
+    <span class="badge solid">{latest!.version} available</span>
+  ) : channel === "development" ? (
+    <span class="badge warn">Development build</span>
+  ) : channel === "candidate" ? (
+    <span class="badge warn">Release candidate</span>
+  ) : "error" in updates ? (
+    <span class="badge">Couldn't check</span>
+  ) : (
+    <span class="badge good">
+      <Icon name="check" /> Up to date
+    </span>
+  );
   return (
     <section class="panel stack" id="updates">
       <h2>Updates</h2>
@@ -869,68 +892,116 @@ function Updates({ updates }: { updates: UpdateCheck }) {
           Running <strong>Vignette {version}</strong>
           {commit && <span class="muted"> · {commit}</span>}
         </span>
-        {"error" in updates ? (
-          <span class="badge">Couldn't check</span>
-        ) : updates.available ? (
-          <span class="badge solid">{updates.latest} available</span>
-        ) : (
-          <span class="badge good">
-            <Icon name="check" /> Up to date
-          </span>
-        )}
+        {badge}
       </p>
+      {channel !== "stable" && !available && (
+        <p class="hint">
+          {channel === "development"
+            ? "This is unreleased code from the main branch. It hasn't been through release testing, and"
+            : "This is a release candidate, published for testing before the stable release, and"}{" "}
+          going back to an older release isn't supported once its database changes have run. Update to the
+          next stable release when it's out.
+        </p>
+      )}
       {"error" in updates ? (
         <p class="hint">
-          {updates.error} See the latest release on{" "}
-          <a href={upstream} target="_blank" rel="noopener">
+          {updates.error} Releases are listed on{" "}
+          <a href={`${upstream}/releases`} target="_blank" rel="noopener">
             GitHub
           </a>
           .
         </p>
-      ) : updates.available ? (
-        <>
-          <p class="hint">
-            Vignette {updates.latest} is out.{" "}
-            <a href={`${upstream}/commits/main`} target="_blank" rel="noopener">
-              See what changed
-            </a>
-            . Updating keeps every album, photo and setting: database changes apply themselves on the first
-            visit after the deploy.
-          </p>
-          <h3>From your computer</h3>
-          <p class="hint">In your copy of the repository:</p>
-          <pre class="code">{steps}</pre>
-          <div class="row buttons">
-            <button type="button" class="btn" data-copy={steps}>
-              <Icon name="copy" /> Copy commands
-            </button>
-          </div>
-          <p class="hint">
-            Deployed with the Deploy to Cloudflare button? Bring the changes into your GitHub copy (on a fork,{" "}
-            <strong>Sync fork</strong>) and Cloudflare deploys it on its own.
-          </p>
-          <h3>With a coding agent</h3>
-          <p class="hint">
-            Paste this into Claude Code or another agent working in your repository. It merges, checks and
-            deploys.
-          </p>
-          <div class="row buttons">
-            <button type="button" class="btn accent" data-copy={agentPrompt(updates.latest)}>
-              <Icon name="copy" /> Copy instructions for an agent
-            </button>
-          </div>
-        </>
+      ) : available ? (
+        <UpdateSteps release={updates.latest} />
       ) : (
-        <p class="hint">
-          You have the newest version. Releases are published on{" "}
-          <a href={upstream} target="_blank" rel="noopener">
-            GitHub
-          </a>
-          .
-        </p>
+        channel === "stable" && (
+          <p class="hint">
+            You have the newest stable release.{" "}
+            <a href={updates.latest.url} target="_blank" rel="noopener">
+              Release notes
+            </a>
+          </p>
+        )
       )}
     </section>
   );
+}
+
+function UpdateSteps({ release }: { release: Release }) {
+  const steps = updateCommands(release.version);
+  return (
+    <>
+      <p class="hint">
+        Vignette {release.version} is out
+        {release.published && ` since ${shortDate(Date.parse(release.published))}`}. Updating keeps every
+        album, photo and setting: database changes apply themselves on the first visit after the deploy.
+      </p>
+      {release.notes && (
+        <details class="notes">
+          <summary>What's new in {release.version}</summary>
+          <Markdown text={release.notes} />
+        </details>
+      )}
+      <p class="hint">
+        <a href={release.url} target="_blank" rel="noopener">
+          Full release notes on GitHub
+        </a>
+      </p>
+      <h3>From your computer</h3>
+      <p class="hint">In your copy of the repository:</p>
+      <pre class="code">{steps}</pre>
+      <div class="row buttons">
+        <button type="button" class="btn" data-copy={steps}>
+          <Icon name="copy" /> Copy commands
+        </button>
+      </div>
+      <p class="hint">
+        Deployed with the Deploy to Cloudflare button? It made a copy of Vignette in your GitHub account. Run
+        the commands in that copy, then <code>git push</code>, and Cloudflare deploys it on its own.
+      </p>
+      <h3>With a coding agent</h3>
+      <p class="hint">
+        Paste this into Claude Code or another agent working in your repository. It updates to this release,
+        checks and deploys.
+      </p>
+      <div class="row buttons">
+        <button type="button" class="btn accent" data-copy={agentPrompt(release.version)}>
+          <Icon name="copy" /> Copy instructions for an agent
+        </button>
+      </div>
+    </>
+  );
+}
+
+/** Release notes are Markdown; headings, bullets and paragraphs are all they use. */
+function Markdown({ text }: { text: string }) {
+  const plain = (line: string) => line.replace(/\[([^\]]+)\]\([^)]+\)/g, "$1").replace(/[*_`]/g, "");
+  const blocks: Child[] = [];
+  let items: string[] = [];
+  const flush = () => {
+    if (items.length)
+      blocks.push(
+        <ul>
+          {items.map((i) => (
+            <li>{plain(i)}</li>
+          ))}
+        </ul>,
+      );
+    items = [];
+  };
+  for (const line of text.split(/\r?\n/)) {
+    const bullet = /^\s*[-*]\s+(.*)/.exec(line);
+    if (bullet) {
+      items.push(bullet[1]!);
+      continue;
+    }
+    flush();
+    const heading = /^#+\s+(.*)/.exec(line);
+    if (heading) blocks.push(<h4>{plain(heading[1]!)}</h4>);
+    else if (line.trim()) blocks.push(<p>{plain(line)}</p>);
+  }
+  flush();
+  return <div class="markdown">{blocks}</div>;
 }
 
 /** First-run step two: the business name and sender address, proven with a test email. */

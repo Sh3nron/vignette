@@ -8,7 +8,7 @@
 
 Password-protected albums, client portals that grow with every shoot, your branding, a Lightroom-style viewer, one-click ZIP downloads and branded client emails, all in a single Worker of about 2,500 lines of TypeScript with one runtime dependency.
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Sh3nron/vignette)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Sh3nron/vignette/tree/stable)
 
 [![CI](https://github.com/Sh3nron/vignette/actions/workflows/ci.yml/badge.svg)](https://github.com/Sh3nron/vignette/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-c9a26b.svg)](LICENSE)
@@ -104,14 +104,14 @@ Drop photos onto an album and Vignette does the rest. Copy the link, or the link
 
 ### One click
 
-Press **Deploy to Cloudflare** above. Cloudflare forks the repository, creates the D1 database and R2 bucket, builds the project and deploys it. Then open `https://<your-worker>/admin` and **choose your admin password right away**: the first visitor to `/admin` claims the instance.
+Press **Deploy to Cloudflare** above. Cloudflare copies the latest stable release into your GitHub account, creates the D1 database and R2 bucket, builds the project and deploys it. Then open `https://<your-worker>/admin` and **choose your admin password right away**: the first visitor to `/admin` claims the instance.
 
 ### From the command line
 
 You need a Cloudflare account and [Vite+](https://viteplus.dev) (`curl -fsSL https://vite.plus | bash`).
 
 ```sh
-git clone https://github.com/Sh3nron/vignette && cd vignette
+git clone --branch stable https://github.com/Sh3nron/vignette && cd vignette
 vp install
 vp exec wrangler login
 vp run deploy
@@ -135,7 +135,17 @@ To pin your database and bucket, or to deploy to your own domain, put only those
 
 ### Updating
 
-The admin footer shows which version you're running. **Settings → Diagnostics → Updates** checks GitHub for a newer one and, when there is, gives you the commands to run and instructions to paste into a coding agent. Pull the latest version and deploy again (`vp run deploy`, or let Cloudflare rebuild your fork). There are no manual steps:
+Vignette has [stable releases](https://github.com/Sh3nron/vignette/releases) with release notes, and every one is tested on a blank install and as an update from the release before it. The admin footer shows which version you're running, and **Settings → Diagnostics → Updates** tells you when a new stable release is out, with its notes, the commands to run and instructions you can paste into a coding agent.
+
+To update, pull the release's tag into your copy and deploy (or `git push`, if Cloudflare builds your copy on push):
+
+```sh
+git pull https://github.com/Sh3nron/vignette v1.2.0
+vp install
+vp run deploy
+```
+
+Update to release tags or the `stable` branch, never to `main`: `main` is unreleased development code, and the admin labels it "Development build". Updates are automatic beyond that:
 
 - **Database changes apply themselves.** Each install records which schema migrations it has run (`migrations` in `src/db.ts`), and the Worker applies any new ones on its first request after a deploy.
 - **Photos catch up with one click.** When a release changes how photos are stored, such as the high-resolution copies added in this version, photos uploaded earlier are listed under **Settings → Photos** (and on the Albums page and in Diagnostics). **Rebuild** remakes them from the originals. Cloudflare does each photo it can through the [Images binding](https://developers.cloudflare.com/images/transform-images/bindings/), with nothing to download (5,000 free operations a month, about three per photo; Settings shows the estimate first). Your browser does the rest, the same way uploads are processed: originals over 20 MB, albums with a burned-in watermark, and everything if the binding is unavailable or the free allowance runs out on a Free plan. Image URLs carry a version, so visitors and the edge cache pick up the new files right away.
@@ -221,9 +231,12 @@ Vignette uses [Vite+](https://viteplus.dev) for everything. `vp dev` runs the re
 vp install      # dependencies, plus Worker types from wrangler.jsonc
 vp dev          # http://localhost:5173 (complete setup at /admin)
 vp check        # format, lint and type check (Oxfmt, Oxlint, tsgo)
-vp test         # Vitest: ZIP writer (checked with unzip), EXIF, auth
+vp test         # Vitest: ZIP writer (checked with unzip), EXIF, auth, versions
+vp run e2e      # Playwright: the production build, from setup to a client's download
 vp build        # Worker + static assets in dist/
 ```
+
+Work happens on `main` through pull requests; releases are cut from it by the Release workflow, after a release candidate. See [RELEASING.md](RELEASING.md), and [AGENTS.md](AGENTS.md) if a coding agent works on the code.
 
 ```
 src/

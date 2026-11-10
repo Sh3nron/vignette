@@ -68,7 +68,16 @@ export default defineConfig(({ mode }) => ({
     __COMMIT__: JSON.stringify(commit()),
   },
   // Unit tests are pure functions; only dev and build need the Workers runtime.
-  plugins: mode === "test" ? [] : [cloudflare({ config: withLocal })],
+  // VIGNETTE_STATE keeps local data somewhere else, so end-to-end runs start from a blank install.
+  plugins:
+    mode === "test"
+      ? []
+      : [
+          cloudflare({
+            config: withLocal,
+            persistState: process.env.VIGNETTE_STATE ? { path: process.env.VIGNETTE_STATE } : true,
+          }),
+        ],
   environments: {
     // Two tiny client scripts, served as static assets straight from the edge.
     client: {

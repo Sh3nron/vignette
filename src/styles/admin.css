@@ -1014,3 +1014,48 @@ h3 {
 .disclosure .flash {
   margin: 0;
 }
+
+.badge.warn {
+  border-color: color-mix(in oklab, #d9a420 50%, var(--line));
+  color: #d9a420;
+}
+
+.notes {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 0.85rem;
+}
+
+.notes summary {
+  padding: 10px 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.markdown {
+  max-height: 320px;
+  overflow-y: auto;
+  padding: 0 14px 12px;
+  color: var(--muted);
+}
+
+.markdown h4 {
+  margin: 12px 0 4px;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--fg);
+}
+
+.markdown ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.markdown p {
+  margin: 6px 0;
+}
+
+.hint code {
+  font-size: 0.9em;
+}
