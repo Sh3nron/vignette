@@ -1,8 +1,9 @@
 import type { Album, AlbumCard, Brand, Client, Photo } from "../db.ts";
+import { hasHd } from "../renditions.ts";
 import css from "../styles/gallery.css?inline";
 import { Brandmark, Icon, imageUrl, Page, type Size } from "./layout.tsx";
 
-const image = (p: Photo, size: Size) => imageUrl(p.album_id, p.id, size);
+const image = (p: Photo, size: Size) => imageUrl(p.album_id, p.id, size, p.rev);
 const longDate = (ms: number) => new Intl.DateTimeFormat("en", { dateStyle: "long" }).format(ms);
 
 /** Website, email and phone links, shown wherever the brand appears. */
@@ -111,7 +112,7 @@ export function Gallery(props: {
     exif: JSON.parse(p.exif),
     t: image(p, "t"),
     d: image(p, "d"),
-    hd: p.hd ? image(p, "h") : undefined,
+    hd: hasHd(p) ? image(p, "h") : undefined,
   }));
   const head = (
     <>
@@ -204,7 +205,7 @@ export function Portal({ client, albums, brand }: { client: Client; albums: Albu
         {albums.map((a) => (
           <a class="album" href={`/a/${a.id}`}>
             <div class="album-cover" style={`background:${a.color ?? "var(--soft)"}`}>
-              {a.cover && <img src={imageUrl(a.id, a.cover, "t")} alt="" loading="lazy" />}
+              {a.cover && <img src={imageUrl(a.id, a.cover, "t", a.cover_rev)} alt="" loading="lazy" />}
             </div>
             <h2>{a.title}</h2>
             <p class="muted">

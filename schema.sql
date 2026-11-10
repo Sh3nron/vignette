@@ -1,4 +1,6 @@
 -- Vignette installs this itself during first-run setup. Every statement is idempotent.
+-- This is always the latest shape. Changes to an existing install go in `migrations` in
+-- src/db.ts too, which brings older databases up to date automatically.
 
 CREATE TABLE IF NOT EXISTS kv (
   k TEXT PRIMARY KEY,
@@ -42,7 +44,8 @@ CREATE TABLE IF NOT EXISTS photos (
   web_type TEXT NOT NULL,
   color TEXT NOT NULL,
   exif TEXT NOT NULL DEFAULT '{}',
-  hd INTEGER NOT NULL DEFAULT 0 -- has a 3200 px rendition ("h") for high-resolution screens
+  rv INTEGER NOT NULL DEFAULT 1, -- rendition version the files were made with (src/renditions.ts)
+  rev INTEGER NOT NULL DEFAULT 0 -- bumped on every rebuild; part of image URLs so caches refresh
 );
 
 CREATE INDEX IF NOT EXISTS photos_by_album ON photos (album_id, position);

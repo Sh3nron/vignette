@@ -25,6 +25,7 @@ import {
   loadAlbum,
   loadClient,
   loadConfig,
+  migrate,
   remember,
   saveConfig,
   signingKey,
@@ -33,7 +34,8 @@ import {
 import { diagnose, report } from "./diagnostics.ts";
 import { emailError, isEmail, sendInvite, sendTest } from "./email.tsx";
 import { Albums, AuthPage, ClientEditor, Clients, Editor, Settings, Welcome } from "./views/admin.tsx";
-import { imageUrl, typefaces } from "./views/layout.tsx";
+import { renditions } from "./renditions.ts";
+import { imageUrl, typefaces, watermarkFor } from "./views/layout.tsx";
 import { Gallery, Gate, Home, NotFound, Portal } from "./views/public.tsx";
 import { planZip, writeZip } from "./zip.ts";
 
@@ -54,6 +56,12 @@ app.use(
     },
   }),
 );
+
+// Applies any pending schema migrations on each isolate's first request after a deploy.
+app.use(async (_, next) => {
+  await migrate();
+  await next();
+});
 
 const origin = (c: Context) => new URL(c.req.url).origin;
 const field = (form: Record<string, unknown>, key: string) =>
@@ -236,13 +244,16 @@ const fromR2 = async (key: string) => {
 };
 
 const forever = "max-age=31536000, immutable";
-const imageCacheKey = (c: Context, album: string, photo: string, size: string) =>
-  `${origin(c)}/__cache/a/${album}/${photo}/${size}`;
+const imageCacheKey = (c: Context, album: string, photo: string, size: string, rev: number) =>
+  `${origin(c)}/__cache/a/${album}/${photo}/${size}${rev ? `.${rev}` : ""}`;
 
 /** Signs a single photo's URL for clients' email apps, which fetch images without cookies. */
 const coverKey = (album: string, photo: string) => `cover.${album}.${photo}`;
-const coverUrl = async (c: Context, secret: string, album: string, photo: string) =>
-  `${origin(c)}${imageUrl(album, photo, "d")}?s=${encodeURIComponent(await sign(secret, coverKey(album, photo)))}`;
+const coverUrl = async (c: Context, secret: string, album: string, photo: string, rev?: number | null) => {
+  const url = new URL(imageUrl(album, photo, "d", rev), origin(c));
+  url.searchParams.set("s", await sign(secret, coverKey(album, photo)));
+  return url.href;
+};
 
 /**
  * An image pass: a short-lived cookie, set whenever someone opens an album, that lets its images
@@ -278,7 +289,7 @@ async function checkPass(secret: string, album: string, pass = "") {
 app.get("/a/:id/i/:photo/:size{[tdh]}", async (c) => {
   const { id, photo, size } = c.req.param();
   const serveImage = () =>
-    edge(c, imageCacheKey(c, id, photo, size), `private, ${forever}`, () =>
+    edge(c, imageCacheKey(c, id, photo, size, Number(c.req.query("v")) || 0), `private, ${forever}`, () =>
       fromR2(`a/${id}/${photo}/${size}`),
     );
   const key = await signingKey();
@@ -427,9 +438,15 @@ async function saveEmail(client: Client, email: string) {
   return true;
 }
 
-app.get("/admin", async (c) =>
-  c.html(<Albums brand={c.get("brand")} albums={await listAlbums()} flash={flash(c)} />),
-);
+/** How many photos were made by an older rendition version and could be rebuilt. */
+const outdated = async () =>
+  (await sql("SELECT COUNT(*) AS n FROM photos WHERE rv < ?", renditions.version).first<{ n: number }>())
+    ?.n ?? 0;
+
+app.get("/admin", async (c) => {
+  const [albums, count] = await Promise.all([listAlbums(), outdated()]);
+  return c.html(<Albums brand={c.get("brand")} albums={albums} outdated={count} flash={flash(c)} />);
+});
 
 app.post("/admin/albums", async (c) => {
   const id = randomId();
@@ -488,12 +505,12 @@ app.post("/admin/albums/:id", async (c) => {
  * Drops deleted photos from this location's edge cache. Other locations keep their copies until
  * evicted, but only for visitors who still hold a valid pass for the album.
  */
-const forget = (c: Context, album: string, photos: string[]) =>
+const forget = (c: Context, album: string, photos: { id: string; rev: number }[]) =>
   c.executionCtx.waitUntil(
     Promise.all(
       photos.flatMap((photo) =>
         ["t", "d", "h"].map((size) =>
-          caches.default.delete(new Request(imageCacheKey(c, album, photo, size))),
+          caches.default.delete(new Request(imageCacheKey(c, album, photo.id, size, photo.rev))),
         ),
       ),
     ),
@@ -501,12 +518,11 @@ const forget = (c: Context, album: string, photos: string[]) =>
 
 app.post("/admin/albums/:id/delete", async (c) => {
   const id = c.req.param("id");
-  const { results } = await sql("SELECT id FROM photos WHERE album_id = ?", id).all<{ id: string }>();
-  forget(
-    c,
-    id,
-    results.map((p) => p.id),
-  );
+  const { results } = await sql("SELECT id, rev FROM photos WHERE album_id = ?", id).all<{
+    id: string;
+    rev: number;
+  }>();
+  forget(c, id, results);
   await deletePrefix(`a/${id}/`);
   await env.DB.batch([
     sql("DELETE FROM photos WHERE album_id = ?", id),
@@ -570,7 +586,15 @@ app.post("/admin/albums/:id/notify", async (c) => {
       link: `${o}/a/${album.id}`,
       button: "View your gallery",
       password: form.include_password === "on" ? (album.password ?? client.password) : null,
-      cover: album.cover ? await coverUrl(c, auth.secret, album.id, album.cover) : undefined,
+      cover: album.cover
+        ? await coverUrl(
+            c,
+            auth.secret,
+            album.id,
+            album.cover,
+            loaded.photos.find((p) => p.id === album.cover)?.rev,
+          )
+        : undefined,
       portal: `${o}/c/${client.id}`,
     });
     await sql("UPDATE albums SET notified_at = ? WHERE id = ?", Date.now(), album.id).run();
@@ -580,7 +604,8 @@ app.post("/admin/albums/:id/notify", async (c) => {
 app.get("/admin/clients", async (c) => {
   const { results } = await sql(
     `SELECT c.*, COUNT(a.id) AS count,
-     (SELECT l.id || '/' || l.cover FROM albums l WHERE l.client_id = c.id AND l.cover IS NOT NULL
+     (SELECT l.id || '/' || l.cover || '/' || (SELECT rev FROM photos WHERE id = l.cover)
+      FROM albums l WHERE l.client_id = c.id AND l.cover IS NOT NULL
       ORDER BY l.created_at DESC LIMIT 1) AS cover
      FROM clients c LEFT JOIN albums a ON a.client_id = c.id GROUP BY c.id ORDER BY c.name COLLATE NOCASE`,
   ).all<Client & { count: number; cover: string | null }>();
@@ -637,7 +662,9 @@ app.post("/admin/clients/:id/notify", async (c) => {
   const o = origin(c);
   const from = brand.name || "Your photographer";
   const latest = albums.find((a) => a.cover);
-  const cover = latest ? await coverUrl(c, auth.secret, latest.id, latest.cover!) : undefined;
+  const cover = latest
+    ? await coverUrl(c, auth.secret, latest.id, latest.cover!, latest.cover_rev)
+    : undefined;
   return emailed(c, path, client.email, () =>
     sendInvite({
       client,
@@ -663,7 +690,10 @@ app.post("/admin/albums/:id/cover", async (c) => {
 app.post("/admin/albums/:id/photos/delete", async (c) => {
   const id = c.req.param("id");
   const photo = field(await c.req.parseBody(), "photo");
-  forget(c, id, [photo]);
+  const row = await sql("SELECT rev FROM photos WHERE id = ? AND album_id = ?", photo, id).first<{
+    rev: number;
+  }>();
+  if (row) forget(c, id, [{ id: photo, rev: row.rev }]);
   await env.BUCKET.delete(["o", "d", "t", "h"].map((kind) => `a/${id}/${photo}/${kind}`));
   await env.DB.batch([
     sql("DELETE FROM photos WHERE id = ? AND album_id = ?", photo, id),
@@ -692,54 +722,88 @@ app.put("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/:kind{[odth]}", async (c)
 
 app.post("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}", async (c) => {
   const { id, photo } = c.req.param();
-  const m = await c.req.json<Omit<Photo, "id" | "album_id" | "exif"> & { exif: object }>();
-  const save = () =>
-    env.DB.batch([
-      sql(
-        `INSERT INTO photos (id, album_id, position, name, width, height, size, crc, web_size, web_crc, web_type, color, exif, hd)
+  const m = await c.req.json<Omit<Photo, "id" | "album_id" | "exif" | "rv" | "rev"> & { exif: object }>();
+  await env.DB.batch([
+    sql(
+      `INSERT INTO photos (id, album_id, position, name, width, height, size, crc, web_size, web_crc, web_type, color, exif, rv)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        photo,
-        id,
-        m.position,
-        m.name,
-        m.width,
-        m.height,
-        m.size,
-        m.crc,
-        m.web_size,
-        m.web_crc,
-        m.web_type,
-        m.color,
-        JSON.stringify(m.exif),
-        m.hd ? 1 : 0,
-      ),
-      sql("UPDATE albums SET updated_at = ?, cover = COALESCE(cover, ?) WHERE id = ?", Date.now(), photo, id),
-    ]);
-  try {
-    await save();
-  } catch (error) {
-    // Databases installed before high-resolution renditions lack the column: add it once, retry.
-    if (!/no column named hd/.test((error as Error).message)) throw error;
-    await sql("ALTER TABLE photos ADD COLUMN hd INTEGER NOT NULL DEFAULT 0")
-      .run()
-      .catch((e: Error) => {
-        if (!/duplicate column/.test(e.message)) throw e; // a parallel upload added it first
-      });
-    await save();
-  }
+      photo,
+      id,
+      m.position,
+      m.name,
+      m.width,
+      m.height,
+      m.size,
+      m.crc,
+      m.web_size,
+      m.web_crc,
+      m.web_type,
+      m.color,
+      JSON.stringify(m.exif),
+      renditions.version,
+    ),
+    sql("UPDATE albums SET updated_at = ?, cover = COALESCE(cover, ?) WHERE id = ?", Date.now(), photo, id),
+  ]);
+  return c.body(null, 204);
+});
+
+/**
+ * Rebuilding renditions, done in the admin's browser like an upload. This lists the photos to
+ * rebuild (every photo made by an older rendition version, or every photo in one album), each
+ * with its album's watermark choice.
+ */
+app.get("/admin/renditions", async (c) => {
+  const album = c.req.query("album");
+  const { results } = await sql(
+    `SELECT p.id, p.album_id AS album, p.name, a.watermark = 2 AS watermark FROM photos p
+     JOIN albums a ON a.id = p.album_id WHERE ${album ? "p.album_id = ?" : "p.rv < ?"} ORDER BY p.album_id, p.position`,
+    album ?? renditions.version,
+  ).all<{ id: string; album: string; name: string; watermark: number }>();
+  return c.json({ watermark: watermarkFor(c.get("brand")), photos: results });
+});
+
+/** The original, for rebuilding renditions from. */
+app.get("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/o", async (c) => {
+  const object = await env.BUCKET.get(`a/${c.req.param("id")}/${c.req.param("photo")}/o`);
+  if (!object) return c.body(null, 404);
+  return new Response(object.body, {
+    headers: { "content-type": object.httpMetadata?.contentType ?? "application/octet-stream" },
+  });
+});
+
+/**
+ * Records rebuilt renditions, after the browser has uploaded them. A new `rev` changes the
+ * photo's image URLs, so browsers and the edge cache fetch the new files.
+ */
+app.post("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/rebuilt", async (c) => {
+  const { id, photo } = c.req.param();
+  const m = await c.req.json<Pick<Photo, "web_size" | "web_crc" | "web_type">>();
+  await sql(
+    `UPDATE photos SET web_size = ?, web_crc = ?, web_type = ?, rv = ?, rev = rev + 1
+     WHERE id = ? AND album_id = ?`,
+    m.web_size,
+    m.web_crc,
+    m.web_type,
+    renditions.version,
+    photo,
+    id,
+  ).run();
   return c.body(null, 204);
 });
 
 /** Settings, with diagnostics when asked for: `?diagnose`, or a test email posted below. */
 async function settings(c: Context<App>, testTo?: string) {
   const brand = c.get("brand");
-  const checks =
+  const [checks, count] = await Promise.all([
     testTo !== undefined || c.req.query("diagnose") !== undefined
-      ? await diagnose({ origin: origin(c), brand, testTo })
-      : undefined;
+      ? diagnose({ origin: origin(c), brand, testTo })
+      : undefined,
+    outdated(),
+  ]);
   return c.html(
     <Settings
       brand={brand}
+      outdated={count}
       flash={flash(c)}
       diagnostics={checks && { checks, report: report(checks, origin(c)), testTo }}
     />,

@@ -117,7 +117,14 @@ vp exec wrangler login
 vp run deploy
 ```
 
-Wrangler provisions the database and bucket on first deploy and writes their IDs back into `wrangler.jsonc`. Vignette creates its own tables when you complete setup at `/admin`, so there are no migrations to run.
+Wrangler provisions the database and bucket on first deploy and writes their IDs back into `wrangler.jsonc`. Vignette creates its own tables when you complete setup at `/admin`.
+
+### Updating
+
+Pull the latest version and deploy again (`vp run deploy`, or let Cloudflare rebuild your fork). There are no manual steps:
+
+- **Database changes apply themselves.** Each install records which schema migrations it has run (`migrations` in `src/db.ts`), and the Worker applies any new ones on its first request after a deploy.
+- **Photos catch up with one click.** When a release changes how photos are stored, such as the high-resolution copies added in this version, photos uploaded earlier are listed under **Settings → Photos** (and on the Albums page and in Diagnostics). **Rebuild** remakes them from the originals in your browser, the same way uploads are processed, so it costs nothing on Cloudflare. Image URLs carry a version, so visitors and the edge cache pick up the new files right away.
 
 ### Recommended: a custom domain
 
@@ -171,7 +178,7 @@ flowchart LR
 | `PUT /admin/…/photos/:id/o` | The original streams straight into R2 untouched. The `h` (3200 px), `d` (2048 px) and `t` (800 px) renditions come from your browser.                                                            |
 | `/gallery.js`, `/admin.js`  | Static assets served before the Worker even starts.                                                                                                                                              |
 
-Every photo is stored up to four ways: the untouched **original** (used for full-resolution downloads), a 2048 px **web** rendition (the viewer and web-size downloads), an 800 px **thumbnail** (the grid) and, for photos larger than 2048 px, a 3200 px **high-resolution** rendition. The viewer picks it only when the photo, fitted to the screen, needs more pixels than the web rendition has, as on Retina laptops and 4K/5K displays; phones and ordinary monitors never download it. When a watermark is burned in, it goes into every rendition except the original.
+Every photo is stored up to four ways: the untouched **original** (used for full-resolution downloads), a 2048 px **web** rendition (the viewer and web-size downloads), an 800 px **thumbnail** (the grid) and, for photos larger than 2048 px, a 3200 px **high-resolution** rendition. The viewer picks it only when the photo, fitted to the screen, needs more pixels than the web rendition has, as on Retina laptops and 4K/5K displays; phones and ordinary monitors never download it. When a watermark is burned in, it goes into every rendition except the original. Change an album's watermark later and **Rebuild** (under the watermark setting) applies it to the photos already there.
 
 ## Security
 

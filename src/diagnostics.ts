@@ -5,6 +5,7 @@
 import { env } from "cloudflare:workers";
 import type { Brand } from "./db.ts";
 import { docs, emailError, isEmail, sendTest } from "./email.tsx";
+import { renditions } from "./renditions.ts";
 
 export type Status = "ok" | "warn" | "fail" | "skip";
 
@@ -113,6 +114,30 @@ const files = () =>
         status: "warn",
         detail: `${missing.length} of ${keys.length} files are missing, e.g. ${missing.slice(0, 3).join(", ")}.`,
         fix: "Those photos were probably interrupted mid-upload. Delete them in the album and upload them again.",
+      };
+    },
+    (e) => ({ status: "skip", detail: `Skipped: ${e.message}` }),
+  );
+
+/** Photos made by an older version of Vignette's renditions, which Settings can rebuild. */
+const outdated = () =>
+  run(
+    "Photo renditions",
+    async () => {
+      const row = await bindings
+        .DB!.prepare("SELECT COUNT(*) AS n FROM photos WHERE rv < ?")
+        .bind(renditions.version)
+        .first<{ n: number }>();
+      const n = row?.n ?? 0;
+      if (!n)
+        return {
+          status: "ok",
+          detail: `Every photo has the current renditions (version ${renditions.version}).`,
+        };
+      return {
+        status: "warn",
+        detail: `${n} ${n === 1 ? "photo was" : "photos were"} made by an older version, without the newest renditions.`,
+        fix: "Open Settings → Photos and press Rebuild. The admin's browser remakes them from the originals.",
       };
     },
     (e) => ({ status: "skip", detail: `Skipped: ${e.message}` }),
@@ -227,6 +252,7 @@ export const diagnose = (opts: { origin: string; brand: Brand; testTo?: string }
     database(),
     storage(),
     files(),
+    outdated(),
     cache(opts.origin),
     limiter(),
     emailSetup(opts.brand),

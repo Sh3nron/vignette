@@ -3,6 +3,7 @@
  * the thumbnail and web-size renditions, burns in watermarks, reads EXIF and computes CRCs.
  * That leaves the Worker nothing to do but stream bytes into R2.
  */
+import { renditions } from "../renditions.ts";
 import { crc32Blob } from "./crc32.ts";
 import { readExif } from "./exif.ts";
 
@@ -121,18 +122,37 @@ async function upload(selected: File[]) {
   location.reload();
 }
 
-async function send(
-  album: string,
-  file: File,
-  position: number,
-  watermark?: Watermark & { image?: HTMLImageElement },
-) {
+type Stamp = Watermark & { image?: HTMLImageElement };
+
+/** Every rendition of a photo (see renditions.ts), each with the watermark burned in if given. */
+async function renderAll(bitmap: ImageBitmap, watermark?: Stamp) {
+  const display = await render(bitmap, renditions.web, watermark);
+  return {
+    display,
+    files: {
+      d: display,
+      t: await render(bitmap, renditions.thumb, watermark),
+      // Big high-DPI screens get a sharper rendition, when the photo has the pixels for it.
+      ...(Math.max(bitmap.width, bitmap.height) > renditions.web && {
+        h: await render(bitmap, renditions.hd, watermark),
+      }),
+    } as Record<string, Blob>,
+  };
+}
+
+const put = (base: string, kind: string, body: Blob) =>
+  fetch(`${base}/${kind}`, { method: "PUT", body, headers: { "content-type": body.type } }).then(ok);
+const post = (url: string, body: object) =>
+  fetch(url, {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "content-type": "application/json" },
+  }).then(ok);
+
+async function send(album: string, file: File, position: number, watermark?: Stamp) {
   const id = crypto.randomUUID().replaceAll("-", "");
   const bitmap = await createImageBitmap(file);
-  const display = await render(bitmap, 2048, watermark);
-  const thumb = await render(bitmap, 800, watermark);
-  // Big high-DPI screens get a sharper rendition, when the photo has the pixels for it.
-  const hd = Math.max(bitmap.width, bitmap.height) > 2048 ? await render(bitmap, 3200, watermark) : undefined;
+  const { display, files } = await renderAll(bitmap, watermark);
   const meta = {
     position,
     name: file.name,
@@ -145,19 +165,69 @@ async function send(
     web_type: display.type,
     color: average(bitmap),
     exif: file.type === "image/jpeg" ? readExif(await file.slice(0, 128 * 1024).arrayBuffer()) : {},
-    hd: !!hd,
   };
   bitmap.close();
 
   const base = `/admin/albums/${album}/photos/${id}`;
-  const put = (kind: string, body: Blob) =>
-    fetch(`${base}/${kind}`, { method: "PUT", body, headers: { "content-type": body.type } }).then(ok);
-  await Promise.all([put("o", file), put("d", display), put("t", thumb), hd && put("h", hd)]);
-  await fetch(base, {
-    method: "POST",
-    body: JSON.stringify(meta),
-    headers: { "content-type": "application/json" },
-  }).then(ok);
+  await Promise.all([
+    put(base, "o", file),
+    ...Object.entries(files).map(([kind, blob]) => put(base, kind, blob)),
+  ]);
+  await post(base, meta);
+}
+
+/**
+ * Rebuild buttons: remake renditions from the originals, for photos made by an older version of
+ * Vignette or after an album's watermark changed. Each photo is finished (files uploaded, then
+ * recorded) before the next, so stopping halfway leaves nothing broken.
+ */
+for (const button of document.querySelectorAll<HTMLButtonElement>("[data-rebuild]")) {
+  button.onclick = async () => {
+    const label = button.querySelector("span")!;
+    const { watermark, photos } = (await fetch(button.dataset.rebuild!).then((r) => r.json())) as {
+      watermark: Watermark;
+      photos: { id: string; album: string; name: string; watermark: number }[];
+    };
+    if (!photos.length) return location.reload();
+    const logo =
+      watermark.logo && photos.some((p) => p.watermark) ? await loadImage(watermark.logo) : undefined;
+    const failed: string[] = [];
+    let done = 0;
+    button.disabled = true;
+    onbeforeunload = () => true;
+    const report = () => (label.textContent = `Rebuilding ${done} of ${photos.length}…`);
+    report();
+    const queue = [...photos];
+    const worker = async () => {
+      for (let p; (p = queue.shift());) {
+        try {
+          const base = `/admin/albums/${p.album}/photos/${p.id}`;
+          const original = await fetch(`${base}/o`).then((r) => (ok(r), r.blob()));
+          const bitmap = await createImageBitmap(original);
+          const { display, files } = await renderAll(
+            bitmap,
+            p.watermark ? { ...watermark, image: logo } : undefined,
+          );
+          bitmap.close();
+          await Promise.all(Object.entries(files).map(([kind, blob]) => put(base, kind, blob)));
+          await post(`${base}/rebuilt`, {
+            web_size: display.size,
+            web_crc: await crc32Blob(display),
+            web_type: display.type,
+          });
+        } catch (error) {
+          console.error(p.name, error);
+          failed.push(p.name);
+        }
+        done++;
+        report();
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    onbeforeunload = null;
+    if (failed.length) alert(`These photos could not be rebuilt:\n${failed.join("\n")}`);
+    location.reload();
+  };
 }
 
 const ok = (res: Response) => {
@@ -165,11 +235,7 @@ const ok = (res: Response) => {
 };
 
 /** Downscales to fit `max` pixels on the long edge, optionally stamping the watermark. */
-async function render(
-  source: ImageBitmap,
-  max: number,
-  watermark?: Watermark & { image?: HTMLImageElement },
-) {
+async function render(source: ImageBitmap, max: number, watermark?: Stamp) {
   const scale = Math.min(1, max / Math.max(source.width, source.height));
   const canvas = new OffscreenCanvas(Math.round(source.width * scale), Math.round(source.height * scale));
   const ctx = canvas.getContext("2d")!;

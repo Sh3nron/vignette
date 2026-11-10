@@ -63,10 +63,21 @@ export const theme = (b: Brand) =>
 export type Size = "t" | "d" | "h";
 
 /**
- * A photo's thumbnail ("t"), web-size ("d") or high-resolution ("h") rendition. It lives under the album's path so the
- * album's unlock cookie, which is scoped to /a/<id>, travels with every image request.
+ * A photo's thumbnail ("t"), web-size ("d") or high-resolution ("h") rendition. It lives under
+ * the album's path so the album's unlock cookie, which is scoped to /a/<id>, travels with every
+ * image request. `rev` changes when the renditions are rebuilt, so cached copies are bypassed.
  */
-export const imageUrl = (album: string, photo: string, size: Size) => `/a/${album}/i/${photo}/${size}`;
+export const imageUrl = (album: string, photo: string, size: Size, rev?: number | null) =>
+  `/a/${album}/i/${photo}/${size}${rev ? `?v=${rev}` : ""}`;
+
+/** The burned-in watermark as the browser draws it, for uploads and rebuilds. */
+export const watermarkFor = (b: Brand) => ({
+  size: b.wmSize,
+  opacity: b.wmOpacity,
+  position: b.wmPosition,
+  logo: logoUrl(b),
+  text: b.name || "Vignette",
+});
 
 export const logoUrl = (b: Brand) => (b.logo ? `/logo?v=${b.logo}` : "");
 
@@ -130,6 +141,7 @@ const paths = {
   check: "M5 12.5l4.5 4.5L19 7.5",
   alert: "M12 9v4M12 16.5v.1M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
   minus: "M6 12h12",
+  refresh: "M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5",
 };
 
 export const Icon = ({ name }: { name: keyof typeof paths }) => (

@@ -72,7 +72,8 @@ export interface Photo {
   web_type: string;
   color: string;
   exif: string;
-  hd?: number; // 1 when there is a 3200 px rendition; absent on databases from before it existed
+  rv: number; // rendition version its files were made with, see renditions.ts
+  rev: number; // bumped each time its renditions are rebuilt
 }
 
 export const sql = (query: string, ...params: unknown[]) => env.DB.prepare(query).bind(...params);
@@ -110,22 +111,61 @@ export const loadConfig = async () =>
       .then((r) => r.results, missingSchema),
   );
 
-export const saveConfig = (key: "brand" | "auth", value: Brand | Auth) =>
+export const saveConfig = (key: "brand" | "auth" | "schema", value: Brand | Auth | number) =>
   sql(
     "INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v",
     key,
     JSON.stringify(value),
   ).run();
 
+/**
+ * Changes to the schema since the first release, oldest first; never edit or reorder one. Each
+ * install records how many it has applied (kv "schema") and the Worker applies the rest on its
+ * first request after a deploy, so updating Vignette never needs a manual step. schema.sql
+ * always has the latest shape, so new installs start fully migrated.
+ */
+const migrations = [
+  "ALTER TABLE photos ADD COLUMN rv INTEGER NOT NULL DEFAULT 1",
+  "ALTER TABLE photos ADD COLUMN rev INTEGER NOT NULL DEFAULT 0",
+];
+
+let migrated = false;
+
+/**
+ * Brings the database up to date, once per isolate: after that it costs nothing. Before
+ * first-run setup there is nothing to migrate. Two isolates may race to apply the same step, so
+ * a step that has already been applied is not an error.
+ */
+export async function migrate() {
+  if (migrated) return;
+  const row = await sql("SELECT v FROM kv WHERE k = 'schema'")
+    .first<{ v: string }>()
+    .catch((e: Error) => {
+      if (e.message.includes("no such table")) return "uninstalled" as const;
+      throw e;
+    });
+  if (row === "uninstalled") return;
+  for (let step = row ? Number(row.v) : 0; step < migrations.length; step++)
+    await sql(migrations[step]!)
+      .run()
+      .catch((e: Error) => {
+        if (!/duplicate column|already exists/.test(e.message)) throw e;
+      });
+  if (Number(row?.v ?? 0) < migrations.length) await saveConfig("schema", migrations.length);
+  migrated = true;
+}
+
 /** Creates the schema and claims the instance. Returns false if it was already claimed. */
 export async function install(auth: Auth) {
-  await env.DB.batch(
-    schema
+  await env.DB.batch([
+    ...schema
+      .replace(/--.*$/gm, "") // comments first: they may contain semicolons
       .split(";")
-      .map((s) => s.replace(/--.*$/gm, "").trim())
+      .map((s) => s.trim())
       .filter(Boolean)
       .map((s) => env.DB.prepare(s)),
-  );
+    sql("INSERT INTO kv (k, v) VALUES ('schema', ?) ON CONFLICT DO NOTHING", String(migrations.length)),
+  ]);
   const { meta } = await sql(
     "INSERT INTO kv (k, v) VALUES ('auth', ?) ON CONFLICT DO NOTHING",
     JSON.stringify(auth),
@@ -150,6 +190,7 @@ export async function loadAlbum(id: string) {
 }
 
 export type AlbumCard = Album & {
+  cover_rev: number | null;
   count: number;
   bytes: number;
   color: string | null;
@@ -159,7 +200,8 @@ export type AlbumCard = Album & {
 
 /** Album cards with photo counts, newest activity first; optionally just one client's. */
 const albumCards = `SELECT a.*, COUNT(p.id) AS count, COALESCE(SUM(p.size), 0) AS bytes,
-  (SELECT color FROM photos WHERE id = a.cover) AS color, c.name AS client,
+  (SELECT color FROM photos WHERE id = a.cover) AS color, (SELECT rev FROM photos WHERE id = a.cover) AS cover_rev,
+  c.name AS client,
   (a.password IS NOT NULL OR c.password IS NOT NULL) AS locked
   FROM albums a LEFT JOIN photos p ON p.album_id = a.id LEFT JOIN clients c ON c.id = a.client_id`;
 

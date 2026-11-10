@@ -687,3 +687,26 @@ h3 {
   font-size: 0.95rem;
   opacity: 0.85;
 }
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 24px;
+  padding: 12px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.notice .i {
+  margin-top: 0.2em;
+  color: var(--accent);
+}
+
+.notice a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

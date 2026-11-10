@@ -3,7 +3,7 @@ import type { Album, AlbumCard, Brand, Client, Photo } from "../db.ts";
 import type { Check } from "../diagnostics.ts";
 import { docs } from "../email.tsx";
 import css from "../styles/admin.css?inline";
-import { brightness, fontCss, Icon, imageUrl, logoUrl, Page, typefaces } from "./layout.tsx";
+import { brightness, fontCss, Icon, imageUrl, logoUrl, Page, typefaces, watermarkFor } from "./layout.tsx";
 
 /** A one-line message after a redirect: "Changes saved." or what went wrong. */
 type Flash = { text: string; error: boolean };
@@ -98,9 +98,20 @@ export function AuthPage({ brand, setup, error }: { brand: Brand; setup: boolean
   );
 }
 
-export function Albums({ brand, albums, flash }: { brand: Brand; albums: AlbumCard[]; flash?: Flash }) {
+export function Albums(props: { brand: Brand; albums: AlbumCard[]; outdated: number; flash?: Flash }) {
+  const { brand, albums, flash, outdated } = props;
   return (
     <Shell brand={brand} title="Albums" flash={flash}>
+      {outdated > 0 && (
+        <p class="notice">
+          <Icon name="refresh" />
+          <span>
+            {outdated} {outdated === 1 ? "photo was" : "photos were"} made by an older version of Vignette.{" "}
+            <a href="/admin/settings#photos">Rebuild {outdated === 1 ? "it" : "them"}</a> to add sharper
+            copies for large screens.
+          </span>
+        </p>
+      )}
       <div class="head">
         <h1>Albums</h1>
         <form method="post" action="/admin/albums" class="create">
@@ -124,7 +135,7 @@ function AlbumCards({ albums }: { albums: AlbumCard[] }) {
       {albums.map((a) => (
         <a class="album" href={`/admin/albums/${a.id}`}>
           <div class="cover">
-            {a.cover && <img src={imageUrl(a.id, a.cover, "t")} alt="" loading="lazy" />}
+            {a.cover && <img src={imageUrl(a.id, a.cover, "t", a.cover_rev)} alt="" loading="lazy" />}
           </div>
           <div class="meta">
             <h2>{a.title}</h2>
@@ -270,16 +281,7 @@ export function Editor(props: {
   const { album, client, photos, brand } = props;
   const link = `${props.origin}/a/${album.id}`;
   const base = `/admin/albums/${album.id}`;
-  const watermark =
-    album.watermark === 2
-      ? JSON.stringify({
-          size: brand.wmSize,
-          opacity: brand.wmOpacity,
-          position: brand.wmPosition,
-          logo: logoUrl(brand),
-          text: brand.name || "Vignette",
-        })
-      : undefined;
+  const watermark = album.watermark === 2 ? JSON.stringify(watermarkFor(brand)) : undefined;
   return (
     <Shell brand={brand} title={album.title} flash={props.flash}>
       <a href="/admin" class="back">
@@ -306,7 +308,7 @@ export function Editor(props: {
           <form method="post" class="photos">
             {photos.map((p) => (
               <figure class="thumb" style={`background:${p.color}`}>
-                <img src={imageUrl(album.id, p.id, "t")} alt={p.name} title={p.name} loading="lazy" />
+                <img src={imageUrl(album.id, p.id, "t", p.rev)} alt={p.name} title={p.name} loading="lazy" />
                 {p.id === album.cover && <span class="badge solid">Cover</span>}
                 <div class="tools">
                   <button
@@ -400,7 +402,10 @@ export function Editor(props: {
                 ))}
               </select>
             </Field>
-            <Field label="Watermark" hint="Burned-in watermarks apply to photos uploaded after the change.">
+            <Field
+              label="Watermark"
+              hint="A burned-in watermark is drawn into photos as they upload. After changing it, save, then rebuild to update the photos already here."
+            >
               <select name="watermark">
                 {["None", "Overlay in gallery", "Burn into images"].map((label, i) => (
                   <option value={i} selected={album.watermark === i}>
@@ -409,6 +414,12 @@ export function Editor(props: {
                 ))}
               </select>
             </Field>
+            {photos.length > 0 && (
+              <Rebuild
+                url={`/admin/renditions?album=${album.id}`}
+                label={`Rebuild ${photoCount(photos.length)}`}
+              />
+            )}
             <button class="btn accent">Save changes</button>
           </form>
 
@@ -448,11 +459,7 @@ export function Clients({ brand, clients, flash }: { brand: Brand; clients: Clie
       <div class="cards">
         {clients.map((c) => (
           <a class="album" href={`/admin/clients/${c.id}`}>
-            <div class="cover">
-              {c.cover && (
-                <img src={imageUrl(...(c.cover.split("/") as [string, string]), "t")} alt="" loading="lazy" />
-              )}
-            </div>
+            <div class="cover">{c.cover && <img src={coverOf(c.cover)} alt="" loading="lazy" />}</div>
             <div class="meta">
               <h2>{c.name}</h2>
               <p class="muted">
@@ -570,6 +577,7 @@ export function ClientEditor(props: {
 
 export function Settings(props: {
   brand: Brand;
+  outdated: number;
   flash?: Flash;
   diagnostics?: { checks: Check[]; report: string; testTo?: string };
 }) {
@@ -701,6 +709,28 @@ export function Settings(props: {
         </form>
 
         <div class="column">
+          <section class="panel stack" id="photos">
+            <h2>Photos</h2>
+            {props.outdated > 0 ? (
+              <>
+                <p class="hint">
+                  <strong>
+                    {props.outdated} {props.outdated === 1 ? "photo was" : "photos were"}
+                  </strong>{" "}
+                  made by an older version of Vignette. Rebuilding remakes their thumbnails and display copies
+                  from the originals: it adds sharper copies for large screens and applies each album's
+                  current watermark.
+                </p>
+                <Rebuild url="/admin/renditions" label={`Rebuild ${photoCount(props.outdated)}`} accent />
+                <p class="hint">
+                  Your browser does the work, downloading each original like an upload in reverse, so keep
+                  this tab open. Stopping is safe: finished photos stay done.
+                </p>
+              </>
+            ) : (
+              <p class="hint">Every photo is up to date.</p>
+            )}
+          </section>
           <Diagnostics brand={brand} {...props.diagnostics} />
 
           <form method="post" action="/admin/password" class="panel stack">
@@ -884,6 +914,23 @@ export function Welcome(props: {
         )}
       </main>
     </Page>
+  );
+}
+
+const photoCount = (n: number) => `${n} ${n === 1 ? "photo" : "photos"}`;
+
+/** A client list cover: "album/photo/rev", as the clients query builds it. */
+const coverOf = (cover: string) => {
+  const [album, photo, rev] = cover.split("/");
+  return imageUrl(album!, photo!, "t", Number(rev));
+};
+
+/** Rebuilds renditions in the browser, from the photos the given URL lists. Driven by admin.ts. */
+function Rebuild(props: { url: string; label: string; accent?: boolean }) {
+  return (
+    <button type="button" class={props.accent ? "btn accent" : "btn"} data-rebuild={props.url}>
+      <Icon name="refresh" /> <span>{props.label}</span>
+    </button>
   );
 }
 
