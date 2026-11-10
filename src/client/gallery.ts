@@ -13,6 +13,7 @@ interface Photo {
   exif: Exif;
   t: string;
   d: string;
+  hd?: string; // 3200 px, for photos larger than the 2048 px web size
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -23,6 +24,15 @@ const download = document.getElementById("download") as HTMLAnchorElement | null
 let index = -1;
 
 const bytes = (n: number) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} KB`);
+/**
+ * The rendition to show: the 3200 px one when the photo, fitted to the screen, needs more device
+ * pixels than the 2048 px web size has (a large or high-DPI display), otherwise the web size.
+ */
+const best = (p: Photo) => {
+  const fit = Math.min(innerWidth / p.w, innerHeight / p.h, 1);
+  return p.hd && Math.max(p.w, p.h) * fit * devicePixelRatio > 2048 * 1.15 ? p.hd : p.d;
+};
+
 const taken = (iso?: string) =>
   iso && new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -38,13 +48,14 @@ function show() {
 
   // The thumbnail is already cached, so show it instantly and swap in the full image when decoded.
   img.src = p.t;
+  const src = best(p);
   const full = new Image();
-  full.src = p.d;
+  full.src = src;
   full.decode().then(
-    () => index === i && (img.src = p.d),
-    () => {},
+    () => index === i && (img.src = src),
+    () => index === i && src !== p.d && (img.src = p.d),
   );
-  for (const n of [photos[i + 1], photos[i - 1]]) if (n) new Image().src = n.d;
+  for (const n of [photos[i + 1], photos[i - 1]]) if (n) new Image().src = best(n);
 
   $("counter").textContent = `${i + 1} / ${photos.length}`;
   download?.setAttribute("href", `${location.pathname}/p/${p.id}`);

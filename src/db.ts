@@ -9,7 +9,7 @@ export interface Brand {
   phone: string;
   bg: string;
   accent: string;
-  font: "sans" | "serif";
+  font: string; // a key of `typefaces` in views/layout.tsx
   wmOpacity: number;
   wmPosition: "center" | "corner";
   wmSize: number; // percent of image width
@@ -72,6 +72,7 @@ export interface Photo {
   web_type: string;
   color: string;
   exif: string;
+  hd?: number; // 1 when there is a 3200 px rendition; absent on databases from before it existed
 }
 
 export const sql = (query: string, ...params: unknown[]) => env.DB.prepare(query).bind(...params);
@@ -83,8 +84,23 @@ const missingSchema = (e: Error) => {
 
 export function parseConfig(rows: { k: string; v: string }[]) {
   const map = Object.fromEntries(rows.map((r) => [r.k, JSON.parse(r.v)]));
-  return { brand: { ...defaultBrand, ...map.brand } as Brand, auth: map.auth as Auth | undefined };
+  const auth = map.auth as Auth | undefined;
+  remember(auth);
+  return { brand: { ...defaultBrand, ...map.brand } as Brand, auth };
 }
+
+/**
+ * The signing key, remembered by this isolate for a few minutes after any request reads it, so
+ * image requests can check a signature without a D1 round trip. If the admin password changes,
+ * another isolate may hold the old key for up to five minutes; signatures made with the new key
+ * then fail that isolate's fast check and take the full D1 check, which refreshes it.
+ */
+let remembered: { secret: string; until: number } | undefined;
+export const remember = (auth?: Auth) => {
+  if (auth) remembered = { secret: auth.secret, until: Date.now() + 5 * 60_000 };
+};
+export const signingKey = async () =>
+  remembered && remembered.until > Date.now() ? remembered.secret : (await loadConfig()).auth?.secret;
 
 /** Brand + auth in one read. Before first-run setup there is no schema, which is fine. */
 export const loadConfig = async () =>
@@ -173,3 +189,20 @@ export async function deletePrefix(prefix: string) {
     cursor = list.cursor;
   }
 }
+
+/** What an image request needs to decide access: the album's locks, its cover and the signing key. */
+export const imageAccess = (album: string, photo: string) =>
+  sql(
+    `SELECT a.password AS album_password, a.cover, c.id AS client_id, c.password AS client_password,
+     (SELECT v FROM kv WHERE k = 'auth') AS auth
+     FROM albums a LEFT JOIN clients c ON c.id = a.client_id
+     WHERE a.id = ?1 AND EXISTS (SELECT 1 FROM photos WHERE id = ?2 AND album_id = a.id)`,
+    album,
+    photo,
+  ).first<{
+    album_password: string | null;
+    cover: string | null;
+    client_id: string | null;
+    client_password: string | null;
+    auth: string | null;
+  }>();

@@ -35,6 +35,35 @@ addEventListener("click", (event) => {
   }
 });
 
+// Share panel: show the fields the chosen recipient needs (a new client's name and email, or an
+// existing client's missing email) and the password checkbox when the album would be locked.
+// Hidden fieldsets are disabled too, so the browser neither validates nor submits them.
+for (const select of document.querySelectorAll<HTMLSelectElement>("select[data-recipient]")) {
+  const form = select.form!;
+  select.onchange = () => {
+    const option = select.selectedOptions[0];
+    const mode = select.value === "new" ? "new" : option?.dataset.email ? "ok" : "noemail";
+    for (const set of form.querySelectorAll<HTMLFieldSetElement>("fieldset[data-when]"))
+      set.hidden = set.disabled = set.dataset.when !== mode;
+    const locked = !!form.dataset.locked || !!option?.dataset.locked;
+    form.querySelector<HTMLElement>("[data-when-locked]")!.hidden = !locked;
+  };
+}
+
+// Settings: preview the chosen typeface, loading a Google Font from this domain when needed.
+const fontSelect = document.querySelector<HTMLSelectElement>("select[data-font-preview]");
+if (fontSelect) {
+  const preview = document.getElementById(fontSelect.dataset.fontPreview!)!;
+  const show = () => {
+    const { stack, css } = fontSelect.selectedOptions[0]!.dataset;
+    if (css && !document.querySelector(`link[href="${css}"]`))
+      document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: css }));
+    preview.style.fontFamily = stack!;
+  };
+  fontSelect.onchange = show;
+  show();
+}
+
 const zone = document.querySelector<HTMLElement>("[data-album]");
 if (zone) {
   const input = zone.querySelector("input")!;
@@ -102,6 +131,8 @@ async function send(
   const bitmap = await createImageBitmap(file);
   const display = await render(bitmap, 2048, watermark);
   const thumb = await render(bitmap, 800, watermark);
+  // Big high-DPI screens get a sharper rendition, when the photo has the pixels for it.
+  const hd = Math.max(bitmap.width, bitmap.height) > 2048 ? await render(bitmap, 3200, watermark) : undefined;
   const meta = {
     position,
     name: file.name,
@@ -114,13 +145,14 @@ async function send(
     web_type: display.type,
     color: average(bitmap),
     exif: file.type === "image/jpeg" ? readExif(await file.slice(0, 128 * 1024).arrayBuffer()) : {},
+    hd: !!hd,
   };
   bitmap.close();
 
   const base = `/admin/albums/${album}/photos/${id}`;
   const put = (kind: string, body: Blob) =>
     fetch(`${base}/${kind}`, { method: "PUT", body, headers: { "content-type": body.type } }).then(ok);
-  await Promise.all([put("o", file), put("d", display), put("t", thumb)]);
+  await Promise.all([put("o", file), put("d", display), put("t", thumb), hd && put("h", hd)]);
   await fetch(base, {
     method: "POST",
     body: JSON.stringify(meta),

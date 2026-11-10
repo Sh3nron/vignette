@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { type Context, Hono } from "hono";
-import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { deleteCookie, generateCookie, getCookie, setCookie } from "hono/cookie";
 import { secureHeaders } from "hono/secure-headers";
 import {
   accessKey,
@@ -19,16 +19,21 @@ import {
   type Client,
   type Photo,
   deletePrefix,
+  imageAccess,
   install,
   listAlbums,
   loadAlbum,
   loadClient,
   loadConfig,
+  remember,
   saveConfig,
+  signingKey,
   sql,
 } from "./db.ts";
-import { sendInvite } from "./email.tsx";
-import { Albums, AuthPage, ClientEditor, Clients, Editor, Settings } from "./views/admin.tsx";
+import { diagnose, report } from "./diagnostics.ts";
+import { emailError, isEmail, sendInvite, sendTest } from "./email.tsx";
+import { Albums, AuthPage, ClientEditor, Clients, Editor, Settings, Welcome } from "./views/admin.tsx";
+import { imageUrl, typefaces } from "./views/layout.tsx";
 import { Gallery, Gate, Home, NotFound, Portal } from "./views/public.tsx";
 import { planZip, writeZip } from "./zip.ts";
 
@@ -53,9 +58,12 @@ app.use(
 const origin = (c: Context) => new URL(c.req.url).origin;
 const field = (form: Record<string, unknown>, key: string) =>
   typeof form[key] === "string" ? form[key].trim() : "";
-const flash = (c: Context) => c.req.query("m");
-const back = (c: Context, path: string, message: string) =>
-  c.redirect(`${path}?m=${encodeURIComponent(message)}`, 303);
+const flash = (c: Context) => {
+  const text = c.req.query("m");
+  return text ? { text, error: c.req.query("e") === "1" } : undefined;
+};
+const back = (c: Context, path: string, message: string, error = false) =>
+  c.redirect(`${path}?m=${encodeURIComponent(message)}${error ? "&e=1" : ""}`, 303);
 const limited = async (key: string) => !(await env.LIMITER.limit({ key })).success;
 const ip = (c: Context) => c.req.header("cf-connecting-ip") ?? "local";
 const attachment = (name: string) => `attachment; filename*=UTF-8''${encodeURIComponent(name)}`;
@@ -120,9 +128,10 @@ async function visit(c: Context) {
 }
 
 app.get("/a/:id", async (c) => {
-  const { album, client, photos, brand, unlocked } = await visit(c);
+  const { album, client, photos, brand, auth, unlocked } = await visit(c);
   if (!album) return c.html(<NotFound brand={brand} />, 404);
   if (!unlocked) return c.html(<Gate title={album.title} brand={brand} />, 401);
+  c.header("set-cookie", await passCookie(auth!.secret, album.id), { append: true });
   return c.html(<Gallery album={album} client={client} photos={photos} brand={brand} origin={origin(c)} />);
 });
 
@@ -193,29 +202,154 @@ app.get("/a/:id/p/:photo", async (c) => {
 });
 
 /**
- * Thumbnails, web-size images and the logo. Their URLs are unguessable and never change, so
- * they are cached at the edge and in the browser forever; R2 is read once per location.
+ * Serves from the edge cache, filling it on a miss. Callers check access first: the cache is a
+ * store behind the Worker, keyed by URLs nothing routes to, so it is never reachable on its own.
+ * The cached copy is public so the cache keeps it; `cacheControl` is what the browser is told.
  */
-async function serve(c: Context, key: string) {
-  const hit = await caches.default.match(c.req.raw);
-  if (hit) return new Response(hit.body, hit);
-  const object = await env.BUCKET.get(key);
-  if (!object) return c.notFound();
-  const response = new Response(object.body, {
-    headers: {
-      "content-type": object.httpMetadata?.contentType ?? "application/octet-stream",
-      "cache-control": "public, max-age=31536000, immutable",
-      etag: object.httpEtag,
-    },
-  });
-  c.executionCtx.waitUntil(caches.default.put(c.req.raw, response.clone()));
+async function edge(c: Context, key: string, cacheControl: string, load: () => Promise<Response | null>) {
+  const request = new Request(key);
+  let response = await caches.default.match(request);
+  if (!response) {
+    const loaded = await load();
+    if (!loaded) return c.body(null, 404);
+    response = new Response(loaded.body, loaded);
+    response.headers.set("cache-control", "public, max-age=31536000, immutable");
+    c.executionCtx.waitUntil(caches.default.put(request, response.clone()));
+  }
+  response = new Response(response.body, response);
+  response.headers.set("cache-control", cacheControl);
   return response;
 }
 
-app.get("/i/:album/:photo/:size{[td]}", (c) =>
-  serve(c, `a/${c.req.param("album")}/${c.req.param("photo")}/${c.req.param("size")}`),
-);
-app.get("/logo", (c) => serve(c, "brand/logo"));
+/** An R2 object as a response, or null when it doesn't exist. */
+const fromR2 = async (key: string) => {
+  const object = await env.BUCKET.get(key);
+  return (
+    object &&
+    new Response(object.body, {
+      headers: {
+        "content-type": object.httpMetadata?.contentType ?? "application/octet-stream",
+        etag: object.httpEtag,
+      },
+    })
+  );
+};
+
+const forever = "max-age=31536000, immutable";
+const imageCacheKey = (c: Context, album: string, photo: string, size: string) =>
+  `${origin(c)}/__cache/a/${album}/${photo}/${size}`;
+
+/** Signs a single photo's URL for clients' email apps, which fetch images without cookies. */
+const coverKey = (album: string, photo: string) => `cover.${album}.${photo}`;
+const coverUrl = async (c: Context, secret: string, album: string, photo: string) =>
+  `${origin(c)}${imageUrl(album, photo, "d")}?s=${encodeURIComponent(await sign(secret, coverKey(album, photo)))}`;
+
+/**
+ * An image pass: a short-lived cookie, set whenever someone opens an album, that lets its images
+ * be checked with a signature alone, without reading the album's passwords from D1 for every
+ * thumbnail. It expires after an hour, so changing a password stops image access by then at the
+ * latest; until it expires the visitor can only load images, never open the album page itself.
+ */
+const passName = (album: string) => `vg_p_${album}`;
+const passHours = 1;
+/** The Set-Cookie value for a fresh pass, attached directly because images are raw Responses. */
+async function passCookie(secret: string, album: string) {
+  const expires = Date.now() + passHours * 3600_000;
+  return generateCookie(passName(album), `${expires}.${await sign(secret, `pass.${album}.${expires}`)}`, {
+    path: `/a/${album}`,
+    httpOnly: true,
+    secure: true,
+    sameSite: "Lax",
+    maxAge: passHours * 3600,
+  });
+}
+async function checkPass(secret: string, album: string, pass = "") {
+  const [expires = "", signature] = pass.split(".", 2);
+  return Number(expires) > Date.now() && (await verify(secret, `pass.${album}.${expires}`, signature));
+}
+
+/**
+ * Album images. The fast path needs no D1 read: an image pass, the admin session or a signed
+ * email cover, all checked against the isolate's remembered signing key. Anything else, such as
+ * an image address pasted into another browser, takes the full check: the same unlock cookie as
+ * the album page, or the cover thumbnail of an open client portal. A visitor who passes it as
+ * the album's own visitor gets a fresh pass, so their next images take the fast path again.
+ */
+app.get("/a/:id/i/:photo/:size{[tdh]}", async (c) => {
+  const { id, photo, size } = c.req.param();
+  const serveImage = () =>
+    edge(c, imageCacheKey(c, id, photo, size), `private, ${forever}`, () =>
+      fromR2(`a/${id}/${photo}/${size}`),
+    );
+  const key = await signingKey();
+  if (
+    key &&
+    ((await checkPass(key, id, getCookie(c, passName(id)))) ||
+      (await verify(key, coverKey(id, photo), c.req.query("s"))) ||
+      (await checkSession(key, getCookie(c, "vg_session"))))
+  )
+    return serveImage();
+
+  const row = await imageAccess(id, photo);
+  if (!row?.auth) return c.body(null, 404);
+  const auth = JSON.parse(row.auth) as Auth;
+  remember(auth);
+  const locks: Lock[] = [["a", id, row.album_password]];
+  if (row.client_id) locks.push(["c", row.client_id, row.client_password]);
+  if (await opened(c, auth.secret, locks)) {
+    const response = await serveImage();
+    response.headers.append("set-cookie", await passCookie(auth.secret, id));
+    return response;
+  }
+  if (
+    // Not the album's visitor: still allowed the admin, a signed cover, or an open portal's cover.
+    !(size === "t" && photo === row.cover && !!row.client_id && !row.client_password) &&
+    !(await verify(auth.secret, coverKey(id, photo), c.req.query("s"))) &&
+    !(await checkSession(auth.secret, getCookie(c, "vg_session")))
+  )
+    return c.body(null, 404);
+  return serveImage();
+});
+
+/** Image links from before images moved under their album, as in emails already sent. */
+app.get("/i/:album/:photo/:size{[td]}", (c) => {
+  const { album, photo, size } = c.req.param();
+  return c.redirect(imageUrl(album, photo, size as "t" | "d") + new URL(c.req.url).search, 301);
+});
+
+app.get("/logo", (c) => edge(c, c.req.url, `public, ${forever}`, () => fromR2("brand/logo")));
+
+/**
+ * Google Fonts, served from this domain (what Cloudflare Fonts does, without a dashboard switch).
+ * Only the typefaces offered in Settings are fetched, so this is not an open proxy. A fixed modern
+ * browser user agent makes Google return WOFF2, which every current browser supports.
+ */
+const fontAgent =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+
+app.get("/fonts/:file{[a-z]+\\.css}", async (c) => {
+  const key = c.req.param("file").replace(/\.css$/, "");
+  const face = Object.hasOwn(typefaces, key) ? typefaces[key] : undefined;
+  if (!face?.google) return c.body(null, 404);
+  const family = face.google.replaceAll(" ", "+");
+  return edge(c, c.req.url, "public, max-age=86400", async () => {
+    const res = await fetch(`https://fonts.googleapis.com/css2?family=${family}&display=swap`, {
+      headers: { "user-agent": fontAgent },
+    });
+    if (!res.ok) return null;
+    const css = (await res.text()).replaceAll("https://fonts.gstatic.com/", "/fonts/g/");
+    return new Response(css, { headers: { "content-type": "text/css; charset=utf-8" } });
+  });
+});
+
+app.get("/fonts/g/*", async (c) => {
+  const path = c.req.path.slice("/fonts/g/".length);
+  if (!/^s\/[a-z0-9]+\/v\d+\/[\w-]+\.woff2$/.test(path)) return c.body(null, 404);
+  return edge(c, c.req.url, `public, ${forever}`, async () => {
+    const res = await fetch(`https://fonts.gstatic.com/${path}`);
+    return res.ok ? new Response(res.body, { headers: { "content-type": "font/woff2" } }) : null;
+  });
+});
 
 // ——— Admin ———
 
@@ -230,7 +364,7 @@ app.use("/admin/*", async (c, next) => {
   return c.req.method === "GET" ? c.redirect("/admin/login") : c.text("Unauthorized", 401);
 });
 
-async function signIn(c: Context, secret: string) {
+async function signIn(c: Context, secret: string, to = "/admin") {
   setCookie(c, "vg_session", await createSession(secret), {
     path: "/",
     httpOnly: true,
@@ -238,7 +372,7 @@ async function signIn(c: Context, secret: string) {
     sameSite: "Lax",
     maxAge: 30 * 86400,
   });
-  return c.redirect("/admin", 303);
+  return c.redirect(to, 303);
 }
 
 app.get("/admin/setup", (c) => c.html(<AuthPage brand={c.get("brand")} setup />));
@@ -253,7 +387,7 @@ app.post("/admin/setup", async (c) => {
         : "";
   if (error) return c.html(<AuthPage brand={c.get("brand")} setup error={error} />, 400);
   const auth = { hash: await hashPassword(password), secret: randomSecret() };
-  return (await install(auth)) ? signIn(c, auth.secret) : c.redirect("/admin/login", 303);
+  return (await install(auth)) ? signIn(c, auth.secret, "/admin/welcome") : c.redirect("/admin/login", 303);
 });
 
 app.get("/admin/login", (c) => c.html(<AuthPage brand={c.get("brand")} setup={false} />));
@@ -278,8 +412,19 @@ async function emailed(c: Context, path: string, to: string, send: () => Promise
     return back(c, path, `Email sent to ${to}.`);
   } catch (error) {
     console.error(error);
-    return back(c, path, `Email not sent: ${(error as Error).message}`);
+    const { code, message, fix } = emailError(error);
+    const reason = fix ?? message + (code ? ` (${code})` : "");
+    return back(c, path, `Email not sent. ${reason} Settings → Diagnostics can test your email setup.`, true);
   }
+}
+
+/** Saves an email address the admin typed while sending, onto the client it was for. */
+async function saveEmail(client: Client, email: string) {
+  if (!email || email === client.email) return true;
+  if (!isEmail(email)) return false;
+  await sql("UPDATE clients SET email = ? WHERE id = ?", email, client.id).run();
+  client.email = email;
+  return true;
 }
 
 app.get("/admin", async (c) =>
@@ -339,8 +484,29 @@ app.post("/admin/albums/:id", async (c) => {
   return back(c, `/admin/albums/${id}`, "Changes saved.");
 });
 
+/**
+ * Drops deleted photos from this location's edge cache. Other locations keep their copies until
+ * evicted, but only for visitors who still hold a valid pass for the album.
+ */
+const forget = (c: Context, album: string, photos: string[]) =>
+  c.executionCtx.waitUntil(
+    Promise.all(
+      photos.flatMap((photo) =>
+        ["t", "d", "h"].map((size) =>
+          caches.default.delete(new Request(imageCacheKey(c, album, photo, size))),
+        ),
+      ),
+    ),
+  );
+
 app.post("/admin/albums/:id/delete", async (c) => {
   const id = c.req.param("id");
+  const { results } = await sql("SELECT id FROM photos WHERE album_id = ?", id).all<{ id: string }>();
+  forget(
+    c,
+    id,
+    results.map((p) => p.id),
+  );
   await deletePrefix(`a/${id}/`);
   await env.DB.batch([
     sql("DELETE FROM photos WHERE album_id = ?", id),
@@ -349,13 +515,46 @@ app.post("/admin/albums/:id/delete", async (c) => {
   return back(c, "/admin", "Album deleted.");
 });
 
+/**
+ * Emails an album to a client: the album's own client, another existing client, or a new one
+ * created on the spot. Sending to someone makes them the album's client, so it appears in their
+ * portal, which the email links to.
+ */
 app.post("/admin/albums/:id/notify", async (c) => {
-  const { album, client, brand } = await loadAlbum(c.req.param("id"));
-  if (!album) return c.redirect("/admin");
+  const loaded = await loadAlbum(c.req.param("id"));
+  const { album, brand, auth } = loaded;
+  if (!album || !auth) return c.redirect("/admin");
   const path = `/admin/albums/${album.id}`;
-  if (!client?.email || !brand.sender)
-    return back(c, path, "Choose a client with an email address and set a sender address first.");
+  if (!isEmail(brand.sender)) return back(c, path, "Set a sender address in Settings → Email first.", true);
   const form = await c.req.parseBody();
+  const choice = field(form, "client") || album.client_id || "new";
+  const email = field(form, "email");
+  let client = loaded.client;
+  if (choice === "new") {
+    if (!isEmail(email)) return back(c, path, "Enter the new client's email address.", true);
+    client = {
+      id: randomId(),
+      name: field(form, "name") || email.split("@")[0]!,
+      email,
+      password: null,
+      created_at: Date.now(),
+    };
+    await sql(
+      "INSERT INTO clients (id, name, email, created_at) VALUES (?, ?, ?, ?)",
+      client.id,
+      client.name,
+      client.email,
+      client.created_at,
+    ).run();
+  } else if (choice !== client?.id) {
+    client = (await sql("SELECT * FROM clients WHERE id = ?", choice).first<Client>()) ?? undefined;
+  }
+  if (!client) return back(c, path, "That client no longer exists.", true);
+  if (!(await saveEmail(client, email)))
+    return back(c, path, `“${email}” isn't a valid email address.`, true);
+  if (!client.email) return back(c, path, `Add ${client.name}'s email address to send it.`, true);
+  if (client.id !== album.client_id)
+    await sql("UPDATE albums SET client_id = ? WHERE id = ?", client.id, album.id).run();
   const o = origin(c);
   const from = brand.name || "Your photographer";
   const updated = album.notified_at !== null;
@@ -371,7 +570,7 @@ app.post("/admin/albums/:id/notify", async (c) => {
       link: `${o}/a/${album.id}`,
       button: "View your gallery",
       password: form.include_password === "on" ? (album.password ?? client.password) : null,
-      cover: album.cover ? `${o}/i/${album.id}/${album.cover}/d` : undefined,
+      cover: album.cover ? await coverUrl(c, auth.secret, album.id, album.cover) : undefined,
       portal: `${o}/c/${client.id}`,
     });
     await sql("UPDATE albums SET notified_at = ? WHERE id = ?", Date.now(), album.id).run();
@@ -426,15 +625,19 @@ app.post("/admin/clients/:id/delete", async (c) => {
 });
 
 app.post("/admin/clients/:id/notify", async (c) => {
-  const { client, albums, brand } = await loadClient(c.req.param("id"));
-  if (!client) return c.redirect("/admin/clients");
+  const { client, albums, brand, auth } = await loadClient(c.req.param("id"));
+  if (!client || !auth) return c.redirect("/admin/clients");
   const path = `/admin/clients/${client.id}`;
-  if (!client.email || !brand.sender)
-    return back(c, path, "Add the client's email and a sender address first.");
+  if (!isEmail(brand.sender)) return back(c, path, "Set a sender address in Settings → Email first.", true);
   const form = await c.req.parseBody();
+  const email = field(form, "email");
+  if (!(await saveEmail(client, email)))
+    return back(c, path, `“${email}” isn't a valid email address.`, true);
+  if (!client.email) return back(c, path, `Add ${client.name}'s email address to send it.`, true);
   const o = origin(c);
   const from = brand.name || "Your photographer";
   const latest = albums.find((a) => a.cover);
+  const cover = latest ? await coverUrl(c, auth.secret, latest.id, latest.cover!) : undefined;
   return emailed(c, path, client.email, () =>
     sendInvite({
       client,
@@ -445,7 +648,7 @@ app.post("/admin/clients/:id/notify", async (c) => {
       link: `${o}/c/${client.id}`,
       button: "View your galleries",
       password: form.include_password === "on" ? client.password : null,
-      cover: latest ? `${o}/i/${latest.id}/${latest.cover}/d` : undefined,
+      cover,
     }),
   );
 });
@@ -460,7 +663,8 @@ app.post("/admin/albums/:id/cover", async (c) => {
 app.post("/admin/albums/:id/photos/delete", async (c) => {
   const id = c.req.param("id");
   const photo = field(await c.req.parseBody(), "photo");
-  await env.BUCKET.delete(["o", "d", "t"].map((kind) => `a/${id}/${photo}/${kind}`));
+  forget(c, id, [photo]);
+  await env.BUCKET.delete(["o", "d", "t", "h"].map((kind) => `a/${id}/${photo}/${kind}`));
   await env.DB.batch([
     sql("DELETE FROM photos WHERE id = ? AND album_id = ?", photo, id),
     sql(
@@ -474,8 +678,11 @@ app.post("/admin/albums/:id/photos/delete", async (c) => {
   return back(c, `/admin/albums/${id}`, "Photo deleted.");
 });
 
-/** Uploads stream straight into R2: original (o), web-size (d) and thumbnail (t). */
-app.put("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/:kind{[odt]}", async (c) => {
+/**
+ * Uploads stream straight into R2: original (o), web-size (d), thumbnail (t) and, for photos
+ * larger than the web size, a high-resolution rendition (h) for big high-DPI screens.
+ */
+app.put("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/:kind{[odth]}", async (c) => {
   const { id, photo, kind } = c.req.param();
   await env.BUCKET.put(`a/${id}/${photo}/${kind}`, c.req.raw.body, {
     httpMetadata: { contentType: c.req.header("content-type") },
@@ -486,30 +693,98 @@ app.put("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/:kind{[odt]}", async (c) 
 app.post("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}", async (c) => {
   const { id, photo } = c.req.param();
   const m = await c.req.json<Omit<Photo, "id" | "album_id" | "exif"> & { exif: object }>();
-  await env.DB.batch([
-    sql(
-      `INSERT INTO photos (id, album_id, position, name, width, height, size, crc, web_size, web_crc, web_type, color, exif)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      photo,
-      id,
-      m.position,
-      m.name,
-      m.width,
-      m.height,
-      m.size,
-      m.crc,
-      m.web_size,
-      m.web_crc,
-      m.web_type,
-      m.color,
-      JSON.stringify(m.exif),
-    ),
-    sql("UPDATE albums SET updated_at = ?, cover = COALESCE(cover, ?) WHERE id = ?", Date.now(), photo, id),
-  ]);
+  const save = () =>
+    env.DB.batch([
+      sql(
+        `INSERT INTO photos (id, album_id, position, name, width, height, size, crc, web_size, web_crc, web_type, color, exif, hd)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        photo,
+        id,
+        m.position,
+        m.name,
+        m.width,
+        m.height,
+        m.size,
+        m.crc,
+        m.web_size,
+        m.web_crc,
+        m.web_type,
+        m.color,
+        JSON.stringify(m.exif),
+        m.hd ? 1 : 0,
+      ),
+      sql("UPDATE albums SET updated_at = ?, cover = COALESCE(cover, ?) WHERE id = ?", Date.now(), photo, id),
+    ]);
+  try {
+    await save();
+  } catch (error) {
+    // Databases installed before high-resolution renditions lack the column: add it once, retry.
+    if (!/no column named hd/.test((error as Error).message)) throw error;
+    await sql("ALTER TABLE photos ADD COLUMN hd INTEGER NOT NULL DEFAULT 0")
+      .run()
+      .catch((e: Error) => {
+        if (!/duplicate column/.test(e.message)) throw e; // a parallel upload added it first
+      });
+    await save();
+  }
   return c.body(null, 204);
 });
 
-app.get("/admin/settings", (c) => c.html(<Settings brand={c.get("brand")} flash={flash(c)} />));
+/** Settings, with diagnostics when asked for: `?diagnose`, or a test email posted below. */
+async function settings(c: Context<App>, testTo?: string) {
+  const brand = c.get("brand");
+  const checks =
+    testTo !== undefined || c.req.query("diagnose") !== undefined
+      ? await diagnose({ origin: origin(c), brand, testTo })
+      : undefined;
+  return c.html(
+    <Settings
+      brand={brand}
+      flash={flash(c)}
+      diagnostics={checks && { checks, report: report(checks, origin(c)), testTo }}
+    />,
+  );
+}
+
+app.get("/admin/settings", (c) => settings(c));
+app.post("/admin/settings/diagnostics", async (c) => settings(c, field(await c.req.parseBody(), "to")));
+
+/** Step two of first-run setup: who client emails come from, proven with a test email. */
+app.get("/admin/welcome", (c) => c.html(<Welcome brand={c.get("brand")} />));
+app.post("/admin/welcome", async (c) => {
+  const form = await c.req.parseBody();
+  const brand: Brand = {
+    ...c.get("brand"),
+    name: field(form, "name"),
+    sender: field(form, "sender"),
+    email: field(form, "email"),
+  };
+  const page = (result: Parameters<typeof Welcome>[0]["result"]) =>
+    c.html(<Welcome brand={brand} result={result} />, result?.ok === false ? 400 : 200);
+  if (!isEmail(brand.sender))
+    return page({
+      ok: false,
+      message: "Enter the address emails should come from, like gallery@yourstudio.com.",
+    });
+  if (!isEmail(brand.email))
+    return page({ ok: false, message: "Enter your own email address so the test has somewhere to go." });
+  await saveConfig("brand", brand);
+  try {
+    if (!(env as Partial<Env>).EMAIL)
+      throw Object.assign(new Error("This Worker has no send_email binding named EMAIL."), {
+        code: "NO_BINDING",
+      });
+    await sendTest(brand, brand.email);
+    return page({
+      ok: true,
+      message: `Test email sent to ${brand.email}. Check your inbox, and the spam folder just in case.`,
+    });
+  } catch (error) {
+    console.error(error);
+    const { code, message, fix } = emailError(error);
+    return page({ ok: false, code, message, fix });
+  }
+});
 
 app.post("/admin/settings", async (c) => {
   const form = await c.req.parseBody();
@@ -527,7 +802,7 @@ app.post("/admin/settings", async (c) => {
     phone: field(form, "phone"),
     bg: color("bg"),
     accent: color("accent"),
-    font: form.font === "sans" ? "sans" : "serif",
+    font: typeof form.font === "string" && Object.hasOwn(typefaces, form.font) ? form.font : old.font,
     wmPosition: form.wmPosition === "center" ? "center" : "corner",
     wmSize: number("wmSize", 5, 80),
     wmOpacity: number("wmOpacity", 0.1, 1),

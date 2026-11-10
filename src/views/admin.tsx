@@ -1,7 +1,12 @@
 import type { Child } from "hono/jsx";
 import type { Album, AlbumCard, Brand, Client, Photo } from "../db.ts";
+import type { Check } from "../diagnostics.ts";
+import { docs } from "../email.tsx";
 import css from "../styles/admin.css?inline";
-import { brightness, Icon, logoUrl, Page } from "./layout.tsx";
+import { brightness, fontCss, Icon, imageUrl, logoUrl, Page, typefaces } from "./layout.tsx";
+
+/** A one-line message after a redirect: "Changes saved." or what went wrong. */
+type Flash = { text: string; error: boolean };
 
 const vars = (b: Brand) =>
   ":root{color-scheme:light dark;--bg:light-dark(#f7f6f3,#0f0f10);--fg:light-dark(#18181b,#ececec);" +
@@ -13,7 +18,7 @@ const bytes = (n: number) =>
 const shortDate = (ms: number) => new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(ms);
 const downloadLabels = ["View only", "Web-size downloads", "Full-res downloads"];
 
-function Shell(props: { brand: Brand; title: string; flash?: string; children: Child }) {
+function Shell(props: { brand: Brand; title: string; flash?: Flash; children: Child }) {
   return (
     <Page
       title={`${props.title} · Vignette`}
@@ -38,8 +43,12 @@ function Shell(props: { brand: Brand; title: string; flash?: string; children: C
       </header>
       <main class="wrap">
         {props.flash && (
-          <p class="flash" role="status">
-            {props.flash}
+          <p
+            class={props.flash.error ? "flash error" : "flash"}
+            role={props.flash.error ? "alert" : "status"}
+          >
+            <Icon name={props.flash.error ? "alert" : "check"} />
+            <span>{props.flash.text}</span>
           </p>
         )}
         {props.children}
@@ -53,6 +62,7 @@ export function AuthPage({ brand, setup, error }: { brand: Brand; setup: boolean
     <Page title="Vignette" brand={brand} css={css} vars={vars(brand)}>
       <main class="auth">
         <img src="/icon.png" alt="" width="56" height="56" />
+        {setup && <p class="step">Step 1 of 2</p>}
         <h1>{setup ? "Welcome to Vignette" : "Sign in"}</h1>
         <p class="muted">
           {setup
@@ -88,7 +98,7 @@ export function AuthPage({ brand, setup, error }: { brand: Brand; setup: boolean
   );
 }
 
-export function Albums({ brand, albums, flash }: { brand: Brand; albums: AlbumCard[]; flash?: string }) {
+export function Albums({ brand, albums, flash }: { brand: Brand; albums: AlbumCard[]; flash?: Flash }) {
   return (
     <Shell brand={brand} title="Albums" flash={flash}>
       <div class="head">
@@ -113,7 +123,9 @@ function AlbumCards({ albums }: { albums: AlbumCard[] }) {
     <div class="cards">
       {albums.map((a) => (
         <a class="album" href={`/admin/albums/${a.id}`}>
-          <div class="cover">{a.cover && <img src={`/i/${a.id}/${a.cover}/t`} alt="" loading="lazy" />}</div>
+          <div class="cover">
+            {a.cover && <img src={imageUrl(a.id, a.cover, "t")} alt="" loading="lazy" />}
+          </div>
           <div class="meta">
             <h2>{a.title}</h2>
             <p class="muted">
@@ -135,53 +147,113 @@ function AlbumCards({ albums }: { albums: AlbumCard[] }) {
   );
 }
 
-/** Link, copy buttons and the "email the client" form, for an album or a client portal. */
+/**
+ * The link, copy buttons and the email form, for an album or a client portal. Who to email is
+ * picked right here: for an album, any client or a brand-new one; a missing email address can be
+ * typed in and is saved to the client. Fields for the other choices stay disabled until chosen.
+ */
 function Share(props: {
   link: string;
   title: string;
   password: string | null;
   action: string;
-  to?: Client;
   sender: string;
   button: string;
   sent?: number | null;
+  /** The client this is shared with now: the album's client, or the portal's owner. */
+  client?: Client;
+  /** Albums only: every client, to pick another or add one. */
+  clients?: Client[];
+  /** Albums only: the album has its own password, whichever client it goes to. */
+  albumLocked?: boolean;
 }) {
-  const { to, password } = props;
+  const { client, clients, password } = props;
+  const picking = clients !== undefined;
+  const mode = !client ? "new" : client.email ? "ok" : "noemail";
+  const show = (when: string) => ({ hidden: mode !== when, disabled: mode !== when });
   return (
-    <section class="panel">
+    <section class="panel stack share">
       <h2>Share</h2>
-      <div class="row">
-        <input readonly value={props.link} aria-label="Link" />
+      <input readonly value={props.link} aria-label="Link" class="link-field" />
+      <div class="row buttons">
         <button type="button" class="btn" data-copy={props.link}>
-          <Icon name="copy" /> Copy
+          <Icon name="copy" /> Copy link
         </button>
-      </div>
-      {password && (
-        <button type="button" class="btn" data-copy={`${props.title}\n${props.link}\nPassword: ${password}`}>
-          <Icon name="copy" /> Copy link &amp; password
-        </button>
-      )}
-      <form method="post" action={props.action} class="stack">
         {password && (
-          <label class="check">
-            <input type="checkbox" name="include_password" checked /> Include the password in the email
-          </label>
+          <button
+            type="button"
+            class="btn"
+            data-copy={`${props.title}\n${props.link}\nPassword: ${password}`}
+          >
+            <Icon name="copy" /> Copy with password
+          </button>
         )}
-        <button class="btn accent" disabled={!to?.email || !props.sender}>
-          <Icon name="send" /> {props.button}
-        </button>
-        <p class="hint">
-          {!props.sender
-            ? "Add a sender address in Settings to email clients."
-            : !to
-              ? "Choose a client below to email them."
-              : !to.email
-                ? `Add an email address for ${to.name} to email them.`
-                : props.sent
-                  ? `Last emailed ${shortDate(props.sent)} to ${to.email}.`
-                  : `Sends a branded invitation to ${to.email}.`}
-        </p>
-      </form>
+      </div>
+
+      <h3>Email</h3>
+      {!props.sender ? (
+        <div class="callout">
+          <p>
+            <strong>Email isn't set up yet.</strong> Add the address client emails come from, then send a
+            branded invitation from here.
+          </p>
+          <a class="btn" href="/admin/settings#email">
+            Set up email
+          </a>
+        </div>
+      ) : (
+        <form method="post" action={props.action} class="stack" data-locked={props.albumLocked ? "1" : ""}>
+          {picking && clients.length > 0 && (
+            <Field label="Send to">
+              <select name="client" data-recipient>
+                {clients.map((c) => (
+                  <option
+                    value={c.id}
+                    selected={c.id === client?.id}
+                    data-email={c.email}
+                    data-locked={c.password ? "1" : ""}
+                  >
+                    {c.name}
+                    {c.email ? ` · ${c.email}` : " · no email yet"}
+                  </option>
+                ))}
+                <option value="new" selected={!client}>
+                  + New client…
+                </option>
+              </select>
+            </Field>
+          )}
+          {picking && clients.length === 0 && <input type="hidden" name="client" value="new" />}
+          {picking && (
+            <fieldset class="stack" data-when="new" {...show("new")}>
+              <Field label="Client name">
+                <input name="name" placeholder="Mara Ellis" autocomplete="off" required />
+              </Field>
+              <Field label="Their email">
+                <input type="email" name="email" placeholder="mara@example.com" autocomplete="off" required />
+              </Field>
+            </fieldset>
+          )}
+          <fieldset class="stack" data-when="noemail" {...show("noemail")}>
+            <Field label="Their email" hint="Saved to the client, so you only type it once.">
+              <input type="email" name="email" placeholder="name@example.com" autocomplete="off" required />
+            </Field>
+          </fieldset>
+          <label class="check" data-when-locked hidden={!password}>
+            <input type="checkbox" name="include_password" checked /> Include the password
+          </label>
+          <button class="btn accent">
+            <Icon name="send" /> {props.button}
+          </button>
+          <p class="hint">
+            {props.sent && client?.email
+              ? `Last emailed ${shortDate(props.sent)} to ${client.email}.`
+              : picking
+                ? "Sends a branded invitation, and adds this album to the client's portal."
+                : "Sends a branded invitation with the portal link."}
+          </p>
+        </form>
+      )}
     </section>
   );
 }
@@ -193,7 +265,7 @@ export function Editor(props: {
   photos: Photo[];
   brand: Brand;
   origin: string;
-  flash?: string;
+  flash?: Flash;
 }) {
   const { album, client, photos, brand } = props;
   const link = `${props.origin}/a/${album.id}`;
@@ -234,7 +306,7 @@ export function Editor(props: {
           <form method="post" class="photos">
             {photos.map((p) => (
               <figure class="thumb" style={`background:${p.color}`}>
-                <img src={`/i/${album.id}/${p.id}/t`} alt={p.name} title={p.name} loading="lazy" />
+                <img src={imageUrl(album.id, p.id, "t")} alt={p.name} title={p.name} loading="lazy" />
                 {p.id === album.cover && <span class="badge solid">Cover</span>}
                 <div class="tools">
                   <button
@@ -268,9 +340,11 @@ export function Editor(props: {
             title={album.title}
             password={album.password ?? client?.password ?? null}
             action={`${base}/notify`}
-            to={client}
+            client={client}
+            clients={props.clients}
+            albumLocked={!!album.password}
             sender={brand.sender}
-            button={album.notified_at ? "Email client about update" : "Email client"}
+            button={album.notified_at ? "Email about new photos" : "Email client"}
             sent={album.notified_at}
           />
 
@@ -288,7 +362,8 @@ export function Editor(props: {
               label="Client"
               hint={
                 <>
-                  Shows this album in the client's portal. <a href="/admin/clients">Manage clients</a>
+                  Shows this album in the client's portal. Add a new client from Share above, or on the{" "}
+                  <a href="/admin/clients">Clients page</a>.
                 </>
               }
             >
@@ -353,7 +428,7 @@ export function Editor(props: {
 
 type ClientRow = Client & { count: number; cover: string | null };
 
-export function Clients({ brand, clients, flash }: { brand: Brand; clients: ClientRow[]; flash?: string }) {
+export function Clients({ brand, clients, flash }: { brand: Brand; clients: ClientRow[]; flash?: Flash }) {
   return (
     <Shell brand={brand} title="Clients" flash={flash}>
       <div class="head">
@@ -373,7 +448,11 @@ export function Clients({ brand, clients, flash }: { brand: Brand; clients: Clie
       <div class="cards">
         {clients.map((c) => (
           <a class="album" href={`/admin/clients/${c.id}`}>
-            <div class="cover">{c.cover && <img src={`/i/${c.cover}/t`} alt="" loading="lazy" />}</div>
+            <div class="cover">
+              {c.cover && (
+                <img src={imageUrl(...(c.cover.split("/") as [string, string]), "t")} alt="" loading="lazy" />
+              )}
+            </div>
             <div class="meta">
               <h2>{c.name}</h2>
               <p class="muted">
@@ -400,7 +479,7 @@ export function ClientEditor(props: {
   albums: AlbumCard[];
   brand: Brand;
   origin: string;
-  flash?: string;
+  flash?: Flash;
 }) {
   const { client, albums, brand } = props;
   const link = `${props.origin}/c/${client.id}`;
@@ -443,7 +522,7 @@ export function ClientEditor(props: {
             title={client.name}
             password={client.password}
             action={`${base}/notify`}
-            to={client}
+            client={client}
             sender={brand.sender}
             button="Email portal link"
           />
@@ -489,7 +568,13 @@ export function ClientEditor(props: {
   );
 }
 
-export function Settings({ brand, flash }: { brand: Brand; flash?: string }) {
+export function Settings(props: {
+  brand: Brand;
+  flash?: Flash;
+  diagnostics?: { checks: Check[]; report: string; testTo?: string };
+}) {
+  const { brand, flash } = props;
+  const face = (Object.hasOwn(typefaces, brand.font) && typefaces[brand.font]) || typefaces.serif!;
   return (
     <Shell brand={brand} title="Settings" flash={flash}>
       <div class="head">
@@ -541,16 +626,40 @@ export function Settings({ brand, flash }: { brand: Brand; flash?: string }) {
               <input type="color" name="accent" value={brand.accent} />
             </Field>
           </div>
-          <Field label="Typeface">
-            <select name="font">
-              <option value="serif" selected={brand.font === "serif"}>
-                Editorial serif
-              </option>
-              <option value="sans" selected={brand.font === "sans"}>
-                Modern sans
-              </option>
+          <Field
+            label="Typeface"
+            hint="Google Fonts are served from your own domain, so your clients' browsers never contact Google."
+          >
+            <select name="font" data-font-preview="font-preview">
+              {(["Built in", "Google Fonts"] as const).map((group) => (
+                <optgroup label={group}>
+                  {Object.entries(typefaces)
+                    .filter(([, face]) => !!face.google === (group === "Google Fonts"))
+                    .map(([key, face]) => (
+                      <option
+                        value={key}
+                        selected={brand.font === key}
+                        data-stack={face.stack}
+                        data-css={face.google ? fontCss(key) : ""}
+                      >
+                        {face.label}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
             </select>
           </Field>
+          <div
+            class="font-preview"
+            id="font-preview"
+            aria-hidden="true"
+            style={`background:${brand.bg};color:${brightness(brand.bg) > 0.6 ? "#161616" : "#f2efe9"};font-family:${face.stack}`}
+          >
+            {face.google && <link rel="stylesheet" href={fontCss(brand.font)} />}
+            <small>June 14 · 48 photos</small>
+            <strong>Summer in Lisbon</strong>
+            <span>Thank you for a wonderful day. Your photos are ready.</span>
+          </div>
 
           <h2>Watermark</h2>
           <div class="pair">
@@ -572,29 +681,209 @@ export function Settings({ brand, flash }: { brand: Brand; flash?: string }) {
             <input type="number" name="wmOpacity" min="0.1" max="1" step="0.05" value={brand.wmOpacity} />
           </Field>
 
-          <h2>Email</h2>
+          <h2 id="email">Email</h2>
           <Field
             label="Sender address"
-            hint="Must be on a domain onboarded to Cloudflare Email Sending. Replies go to your contact email."
+            hint={
+              <>
+                Client emails come from this address, and replies go to your contact email. Its domain must be
+                onboarded to{" "}
+                <a href={docs.emailStart} target="_blank" rel="noopener">
+                  Cloudflare Email Sending
+                </a>
+                . Save, then send a test under Diagnostics.
+              </>
+            }
           >
-            <input type="email" name="sender" value={brand.sender} placeholder="gallery@example.com" />
+            <input type="email" name="sender" value={brand.sender} placeholder="gallery@yourstudio.com" />
           </Field>
           <button class="btn accent">Save settings</button>
         </form>
 
-        <form method="post" action="/admin/password" class="panel stack">
-          <h2>Admin password</h2>
-          <Field label="Current password">
-            <input type="password" name="current" autocomplete="current-password" required />
-          </Field>
-          <Field label="New password">
-            <input type="password" name="password" minlength={8} autocomplete="new-password" required />
-          </Field>
-          <button class="btn">Change password</button>
-          <p class="hint">Signs out every other device. Visitors re-enter album passwords.</p>
-        </form>
+        <div class="column">
+          <Diagnostics brand={brand} {...props.diagnostics} />
+
+          <form method="post" action="/admin/password" class="panel stack">
+            <h2>Admin password</h2>
+            <Field label="Current password">
+              <input type="password" name="current" autocomplete="current-password" required />
+            </Field>
+            <Field label="New password">
+              <input type="password" name="password" minlength={8} autocomplete="new-password" required />
+            </Field>
+            <button class="btn">Change password</button>
+            <p class="hint">Signs out every other device. Visitors re-enter album passwords.</p>
+          </form>
+        </div>
       </div>
     </Shell>
+  );
+}
+
+const statusIcon = { ok: "check", warn: "alert", fail: "alert", skip: "minus" } as const;
+const statusLabel = { ok: "Working", warn: "Needs attention", fail: "Not working", skip: "Not checked" };
+
+/** Checks every Cloudflare binding Vignette depends on, with fixes and a report for an agent. */
+function Diagnostics(props: { brand: Brand; checks?: Check[]; report?: string; testTo?: string }) {
+  const { checks } = props;
+  const failing = checks?.filter((c) => c.status === "fail" || c.status === "warn").length ?? 0;
+  return (
+    <section class="panel stack" id="diagnostics">
+      <h2>Diagnostics</h2>
+      {!checks ? (
+        <p class="hint">
+          Checks the database, photo storage, edge cache, rate limiting and email sending, and explains how to
+          fix anything that isn't working.
+        </p>
+      ) : (
+        <>
+          <p class={failing ? "summary bad" : "summary good"}>
+            <Icon name={failing ? "alert" : "check"} />
+            {failing ? `${failing} ${failing === 1 ? "problem" : "problems"} found` : "No problems found"}
+          </p>
+          <ul class="checks">
+            {checks.map((c) => (
+              <li class={c.status}>
+                <span class="dot" title={statusLabel[c.status]}>
+                  <Icon name={statusIcon[c.status]} />
+                </span>
+                <div>
+                  <strong>{c.name}</strong>
+                  <span class="sr">{statusLabel[c.status]}</span>
+                  <p>{c.detail}</p>
+                  {c.fix && <p class="fix">{c.fix}</p>}
+                  {c.links && (
+                    <p class="links">
+                      {c.links.map((l) => (
+                        <a href={l.url} target="_blank" rel="noopener">
+                          {l.label} ↗
+                        </a>
+                      ))}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button type="button" class="btn" data-copy={props.report}>
+            <Icon name="copy" /> Copy report for an AI agent
+          </button>
+          <p class="hint">
+            Paste it into Claude Code or another coding agent working in your Vignette repository.
+          </p>
+        </>
+      )}
+      <form method="get" action="/admin/settings#diagnostics">
+        <input type="hidden" name="diagnose" value="1" />
+        <button class={checks ? "btn" : "btn accent"}>{checks ? "Run checks again" : "Run checks"}</button>
+      </form>
+      <form method="post" action="/admin/settings/diagnostics#diagnostics" class="stack">
+        <Field label="Send a test email to" hint="Proves that email reaches a real inbox.">
+          <div class="row">
+            <input
+              type="email"
+              name="to"
+              value={props.testTo ?? props.brand.email}
+              placeholder="you@example.com"
+              required
+            />
+            <button class="btn" disabled={!props.brand.sender}>
+              <Icon name="send" /> Send
+            </button>
+          </div>
+        </Field>
+        {!props.brand.sender && <p class="hint">Save a sender address under Email first.</p>}
+      </form>
+    </section>
+  );
+}
+
+/** First-run step two: the business name and sender address, proven with a test email. */
+export function Welcome(props: {
+  brand: Brand;
+  result?: { ok: boolean; message: string; code?: string; fix?: string };
+}) {
+  const { brand, result } = props;
+  return (
+    <Page title="Set up email · Vignette" brand={brand} css={css} vars={vars(brand)} script="admin">
+      <main class="auth wide">
+        <img src="/icon.png" alt="" width="56" height="56" />
+        <p class="step">Step 2 of 2</p>
+        <h1>Set up client emails</h1>
+        <p class="muted">
+          Vignette emails your clients their gallery links through Cloudflare Email Sending. The sender
+          address must be on a domain you've onboarded there.
+        </p>
+        {result?.ok ? (
+          <div class="result good" role="status">
+            <p>
+              <Icon name="check" /> <strong>Email works.</strong> {result.message}
+            </p>
+            <a class="btn accent" href="/admin">
+              Go to my albums
+            </a>
+          </div>
+        ) : (
+          <>
+            {result && (
+              <div class="result bad" role="alert">
+                <p>
+                  <Icon name="alert" />{" "}
+                  <strong>{result.code ? "The test email wasn't sent." : result.message}</strong>
+                </p>
+                {result.code && (
+                  <p class="muted">
+                    {result.message} ({result.code})
+                  </p>
+                )}
+                {result.fix && <p>{result.fix}</p>}
+                {result.code && (
+                  <p class="links">
+                    <a href={docs.emailStart} target="_blank" rel="noopener">
+                      Set up Email Sending ↗
+                    </a>
+                    <a href={docs.emailDomains} target="_blank" rel="noopener">
+                      Onboard a domain ↗
+                    </a>
+                  </p>
+                )}
+              </div>
+            )}
+            <form method="post" class="stack">
+              <Field label="Business name" hint="Shown as the sender's name and on your galleries.">
+                <input name="name" value={brand.name} placeholder="Jane Doe Photography" />
+              </Field>
+              <Field label="Send client emails from" hint="Any address on your onboarded domain.">
+                <input
+                  type="email"
+                  name="sender"
+                  value={brand.sender}
+                  placeholder="gallery@yourstudio.com"
+                  required
+                />
+              </Field>
+              <Field label="Your email" hint="Client replies go here, and so does the test email.">
+                <input
+                  type="email"
+                  name="email"
+                  value={brand.email}
+                  placeholder="you@yourstudio.com"
+                  required
+                />
+              </Field>
+              <button class="btn accent">
+                <Icon name="send" /> {result ? "Save and try again" : "Save and send a test"}
+              </button>
+            </form>
+          </>
+        )}
+        {!result?.ok && (
+          <a href="/admin" class="later">
+            Skip for now. You can set this up later in Settings.
+          </a>
+        )}
+      </main>
+    </Page>
   );
 }
 

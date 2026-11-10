@@ -41,7 +41,8 @@ CREATE TABLE IF NOT EXISTS photos (
   web_crc INTEGER NOT NULL,
   web_type TEXT NOT NULL,
   color TEXT NOT NULL,
-  exif TEXT NOT NULL DEFAULT '{}'
+  exif TEXT NOT NULL DEFAULT '{}',
+  hd INTEGER NOT NULL DEFAULT 0 -- has a 3200 px rendition ("h") for high-resolution screens
 );
 
 CREATE INDEX IF NOT EXISTS photos_by_album ON photos (album_id, position);

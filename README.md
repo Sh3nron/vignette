@@ -59,7 +59,7 @@ It is built to cost close to nothing to run:
 - **Clients** for repeat customers: one portal link and one password for all of their albums
 - **Download control** per album: view only, web-size or full resolution
 - **Watermarks**: an on-screen overlay, or burned into the images at upload
-- **Branding**: logo, colours, typeface, website link and contact details
+- **Branding**: logo, colours, website link and contact details, and 20 typefaces (18 Google Fonts, served from your own domain so visitors never contact Google)
 - **Client emails** when an album is created or updated, sent through Cloudflare Email Sending
 
 </td>
@@ -131,7 +131,11 @@ Email notifications use [Cloudflare Email Sending](https://developers.cloudflare
 vp exec wrangler email sending enable yourstudio.com
 ```
 
-Then set **Settings → Email → Sender address** to something like `gallery@yourstudio.com`. Replies go to your contact email. Pick the album's client in the album editor and press **Email client**. The first email announces the gallery; later ones say it has been updated, and each includes a link to the client's portal. From a client's page, **Email portal link** sends the portal itself. Before you send, you can choose whether to include the password.
+First-run setup asks for the sender address (something like `gallery@yourstudio.com`) and sends you a test email; if it fails it tells you why and links to the Cloudflare docs. You can change it later under **Settings → Email**. Replies go to your contact email. In the album editor, **Share → Send to** picks an existing client or adds a new one with their email, then **Email client** sends the invitation and adds the album to that client's portal. The first email announces the gallery; later ones say it has been updated, and each includes a link to the client's portal. From a client's page, **Email portal link** sends the portal itself. Before you send, you can choose whether to include the password.
+
+### Diagnostics
+
+**Settings → Diagnostics** checks the D1 database, R2 storage (a write, read and delete), the newest photos' files, the edge cache, rate limiting and email setup, and can send a test email. Anything broken comes with a plain-language fix and links to the Cloudflare docs. **Copy report for an AI agent** copies the results as Markdown, with enough context for a coding agent working in your repository to fix them.
 
 ## How it works
 
@@ -158,23 +162,23 @@ flowchart LR
   W <--> C
 ```
 
-| Request                     | What happens                                                                                                                                           |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /a/:id`                | One D1 round trip loads the album, its photos and your brand. The page is rendered on the server, and a password page is shown if the album is locked. |
-| `GET /c/:id`                | A client's portal: the client and their album cards in one round trip. One password unlocks every album in it.                                         |
-| `GET /i/:album/:photo/t`    | A thumbnail or web image, read from R2 once per location and then served from the edge cache with `immutable` headers.                                 |
-| `GET /a/:id/download`       | Checks the unlock cookie and download setting, then streams a Zip64-capable archive from R2 through a `FixedLengthStream`.                             |
-| `PUT /admin/…/photos/:id/o` | The original streams straight into R2 untouched. The `d` (2048 px) and `t` (800 px) renditions come from your browser.                                 |
-| `/gallery.js`, `/admin.js`  | Static assets served before the Worker even starts.                                                                                                    |
+| Request                     | What happens                                                                                                                                                                                     |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /a/:id`                | One D1 round trip loads the album, its photos and your brand. The page is rendered on the server, and a password page is shown if the album is locked.                                           |
+| `GET /c/:id`                | A client's portal: the client and their album cards in one round trip. One password unlocks every album in it.                                                                                   |
+| `GET /a/:id/i/:photo/t`     | A thumbnail or web image. The album's image pass is checked without touching D1 (or the full unlock check runs and renews the pass), then it comes from the edge cache with `immutable` headers. |
+| `GET /a/:id/download`       | Checks the unlock cookie and download setting, then streams a Zip64-capable archive from R2 through a `FixedLengthStream`.                                                                       |
+| `PUT /admin/…/photos/:id/o` | The original streams straight into R2 untouched. The `h` (3200 px), `d` (2048 px) and `t` (800 px) renditions come from your browser.                                                            |
+| `/gallery.js`, `/admin.js`  | Static assets served before the Worker even starts.                                                                                                                                              |
 
-Every photo is stored three ways: the untouched **original** (used for full-resolution downloads), a **web** rendition (the viewer and web-size downloads) and a **thumbnail** (the grid). When a watermark is burned in, it goes into the web and thumbnail renditions, never the original.
+Every photo is stored up to four ways: the untouched **original** (used for full-resolution downloads), a 2048 px **web** rendition (the viewer and web-size downloads), an 800 px **thumbnail** (the grid) and, for photos larger than 2048 px, a 3200 px **high-resolution** rendition. The viewer picks it only when the photo, fitted to the screen, needs more pixels than the web rendition has, as on Retina laptops and 4K/5K displays; phones and ordinary monitors never download it. When a watermark is burned in, it goes into every rendition except the original.
 
 ## Security
 
 - **Admin password:** PBKDF2-SHA256 (100,000 iterations, the Workers maximum) with a random salt. Sessions are stateless HMAC-signed cookies (`HttpOnly`, `Secure`, `SameSite=Lax`). Changing your password rotates the signing key and signs out every other device.
 - **Album and portal passwords** are access codes you share, so the admin can see them (to copy or email them again). An album opens with its own password or its client's portal password. An unlocked visitor's cookie signs the current password, so changing it revokes access immediately. Password checks use constant-time comparisons and are rate-limited per IP with the Workers Rate Limiting binding.
 - **Originals and ZIPs** are only served after the album is unlocked and only if its download setting allows.
-- **Image URLs** contain a random album ID and a random 128-bit photo ID, and are cached forever. Like any web gallery, anyone who can see a photo can save what's on their screen. Use **View only** plus a **burned-in watermark** when that matters.
+- **Images are locked with their album.** Every thumbnail and web image checks the same unlock cookie as the album page, so a copied image address opens nothing in another browser. Opening an album also sets a one-hour, HMAC-signed image pass, so a gallery's images are checked without a database read each; changing an album's password stops image access within the hour at the latest, and the page itself locks immediately. The edge cache sits behind that check, and private photos are marked `private` so only the visitor's own browser keeps them. Two narrow exceptions: the cover in a client email carries a signature for that one photo (email apps fetch images without cookies), and a password-free client portal shows each album's cover thumbnail. Like any web gallery, anyone who can see a photo can save what's on their screen. Use **View only** plus a **burned-in watermark** when that matters.
 - **Location data stays private:** the EXIF reader never looks at GPS or serial numbers, so the info panel can't reveal them. Full-resolution downloads are your original files, untouched, so they keep whatever metadata you exported.
 - A strict Content Security Policy, `frame-ancestors 'none'`, `noindex` on every page, and file-type checks on logo uploads.
 - For extra protection, put `/admin/*` behind [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/applications/).
