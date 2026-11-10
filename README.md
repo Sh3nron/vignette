@@ -1,19 +1,23 @@
 <div align="center">
 
-<img src="assets/icon.png" width="96" height="96" alt="">
+<img src="assets/icon.png" width="88" height="88" alt="">
 
 # Vignette
 
-**Private client galleries for photographers, running entirely on Cloudflare's edge.**
+**Private client galleries for photographers, on your own domain.**
 
-Password-protected albums, client portals that grow with every shoot, your branding, a Lightroom-style viewer, one-click ZIP downloads and branded client emails, all in a single Worker of about 2,500 lines of TypeScript with one runtime dependency.
+Password-protected albums, client portals that grow with every shoot, your branding,<br>
+a Lightroom-style viewer, one-click ZIP downloads and branded client emails.<br>
+You deploy it once to your own Cloudflare account, and it's yours.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Sh3nron/vignette/tree/stable)
 
+[![Latest release](https://img.shields.io/github/v/release/Sh3nron/vignette?label=stable&color=c9a26b)](https://github.com/Sh3nron/vignette/releases/latest)
 [![CI](https://github.com/Sh3nron/vignette/actions/workflows/ci.yml/badge.svg)](https://github.com/Sh3nron/vignette/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-c9a26b.svg)](LICENSE)
-![Built with Vite+](https://img.shields.io/badge/built%20with-Vite%2B-646cff.svg)
 ![Runs on Cloudflare Workers](https://img.shields.io/badge/runs%20on-Cloudflare%20Workers-f38020.svg)
+
+[Features](#features) · [Deploy](#deploy) · [Updating](#updating) · [How it works](#how-it-works) · [Security](#security) · [Develop](#develop)
 
 <br>
 
@@ -25,14 +29,18 @@ Password-protected albums, client portals that grow with every shoot, your brand
 
 ## Why Vignette
 
-Delivering photos to clients shouldn't need a monthly subscription to someone else's platform. Vignette is a gallery server you own. Deploy it once to your Cloudflare account, put it on your domain, and run everything from a web dashboard: create albums, drop in photos, set a password, copy the link and email your client.
+Delivering photos to clients shouldn't need a monthly subscription to someone else's platform. Vignette is a gallery server you own: a single Cloudflare Worker, under 5,000 lines of TypeScript, with one runtime dependency. Deploy it once, put it on your domain, and run everything from a web dashboard.
+
+1. **Create an album** and drop in your photos. They are resized in your browser and stored in your own bucket.
+2. **Set a password**, choose whether clients can download, and pick a cover.
+3. **Share the link**, or send a branded invitation from the dashboard.
 
 It is built to cost close to nothing to run:
 
 - **Thumbnails appear instantly.** Each tile shows the photo's average colour, sized to its exact aspect ratio, until the thumbnail arrives. Thumbnails and web-size images are cached at the edge and in the browser for good.
 - **No image-processing bill.** Resizing, watermarking, EXIF reading and checksums all happen in your browser when you upload. The Worker only streams bytes into R2. (Rebuilding older photos after an update can use Cloudflare Images instead, within its free monthly allowance.)
 - **Album ZIPs cost almost no CPU.** Checksums are computed at upload, so `Download all` pipes R2 objects straight through a ZIP stream without the Worker reading a single pixel. Browsers show a real progress bar because the exact size is known before the first byte.
-- **No framework runtime.** Pages are rendered on the server with Hono's JSX, and visitors get about 1 KB of gzipped JavaScript.
+- **No framework runtime.** Pages are rendered on the server with Hono's JSX, and visitors get under 3 KB of gzipped JavaScript.
 
 ## Features
 
@@ -48,13 +56,14 @@ It is built to cost close to nothing to run:
 - An **info panel** that slides out like Lightroom's: dimensions, megapixels, file size, capture time, camera, lens and exposure
 - **Download one photo or the whole album** as a ZIP
 - Works beautifully on phones (the info panel becomes a bottom sheet)
+- Motion that feels considered: photos fly between the grid and the viewer, and all of it respects the system's reduce-motion setting
 
 </td>
 <td width="50%" valign="top">
 
 ### For you
 
-- Your own password-protected admin, set up on first visit
+- Your own password-protected dashboard, set up on first visit, in light or dark to match your system
 - Albums with **optional passwords**: add, change or remove them at any time
 - **Clients** for repeat customers: one portal link and one password for all of their albums
 - **Download control** per album: view only, web-size or full resolution
@@ -85,9 +94,11 @@ Photograph the same people again and again? Add them once under **Clients**. The
 
 ### The dashboard
 
-Drop photos onto an album and Vignette does the rest. Copy the link, or the link with its password, in one click, or send your client a branded invitation.
+Drop photos onto an album and Vignette does the rest. **Share** has the link, the link with its password, and a branded invitation, each one click away.
 
-<img src="assets/screenshots/editor.jpg" alt="Album editor with upload dropzone, photo grid, share panel and album settings" width="100%">
+<img src="assets/screenshots/editor.jpg" alt="Album editor with upload dropzone, photo grid and album settings" width="100%">
+
+<img src="assets/screenshots/share.jpg" alt="The Share dialog: the album link, copy buttons and the email invitation" width="100%">
 
 <table>
 <tr>
@@ -241,18 +252,31 @@ Work happens on `main` through pull requests; releases are cut from it by the Re
 ```
 src/
 ├── worker.tsx        Routes: public galleries, downloads, images, admin
-├── db.ts             D1 queries, settings and self-installing schema
+├── db.ts             D1 queries, settings and schema migrations
 ├── auth.ts           Password hashing, signed sessions and unlock tokens
 ├── zip.ts            Streaming stored-ZIP writer with Zip64
 ├── email.tsx         The client notification email
+├── renditions.ts     Photo sizes, and the version older photos are rebuilt to
+├── rebuild.ts        Rebuilding renditions through Cloudflare Images
+├── diagnostics.ts    Settings → Diagnostics: a check for every binding
+├── version.ts        The running version and the update check
 ├── views/            Server-rendered pages (Hono JSX)
 ├── client/
 │   ├── gallery.ts    Viewer, info panel, keyboard and swipe
 │   ├── admin.ts      Upload pipeline: resize, watermark, EXIF, CRC-32
-│   ├── exif.ts       A small EXIF reader (never reads GPS)
-│   └── crc32.ts
+│   └── exif.ts       A small EXIF reader (never reads GPS)
 └── styles/           One stylesheet per surface, inlined into each page
+site/                 The landing page: static files, deployed on their own
 schema.sql            Applied automatically on first-run setup
+```
+
+### The landing page
+
+`site/` is Vignette's public landing page: plain HTML and CSS with no build step, served by Cloudflare as static assets. It is separate from the gallery Worker, and you don't need it to run Vignette.
+
+```sh
+vp run site:dev       # preview at http://localhost:8788
+vp run site:deploy    # deploy it to your Cloudflare account
 ```
 
 ## Credits

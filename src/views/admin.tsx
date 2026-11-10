@@ -15,14 +15,31 @@ import {
   type Release,
   type UpdateCheck,
 } from "../version.ts";
-import { brightness, fontCss, Icon, imageUrl, logoUrl, Page, typefaces, watermarkFor } from "./layout.tsx";
+import {
+  brightness,
+  fontCss,
+  Icon,
+  imageUrl,
+  logoUrl,
+  Page,
+  typefaces,
+  uiStack,
+  watermarkFor,
+} from "./layout.tsx";
 
 /** A one-line message after a redirect: "Changes saved." or what went wrong. */
 type Flash = { text: string; error: boolean };
 
-const vars = (b: Brand) =>
-  ":root{color-scheme:light dark;--bg:light-dark(#f7f6f3,#0f0f10);--fg:light-dark(#18181b,#ececec);" +
-  `--card:light-dark(#fff,#18181b);--accent:${b.accent};--on-accent:${brightness(b.accent) > 0.6 ? "#161616" : "#fff"};` +
+/**
+ * The dashboard's own look, whatever the photographer's brand: Lightroom's neutral greys, with
+ * Adobe blue marking where you are, what has focus and the one main action. The brand's accent
+ * colour belongs to their galleries, so it isn't used here.
+ */
+const vars =
+  // Dark unless the switch in the top bar says otherwise ("light", or "system" to follow the device).
+  ':root{color-scheme:dark}:root[data-theme="light"]{color-scheme:light}:root[data-theme="system"]{color-scheme:light dark}' +
+  ":root{--bg:light-dark(#e6e6e6,#0e0e10);--fg:light-dark(#2c2c2c,#ededed);" +
+  "--card:light-dark(#f5f5f5,#17171a);--accent:light-dark(#2680eb,#3b8df0);--on-accent:#fff;" +
   '--font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}';
 
 const bytes = (n: number) =>
@@ -39,13 +56,7 @@ function Shell(props: { brand: Brand; title: string; section: Section; flash?: F
     </a>
   );
   return (
-    <Page
-      title={`${props.title} · Vignette`}
-      brand={props.brand}
-      css={css}
-      vars={vars(props.brand)}
-      script="admin"
-    >
+    <Page title={`${props.title} · Vignette`} brand={props.brand} css={css} vars={vars} script="admin" themed>
       <header class="topbar">
         <a href="/admin" class="logo">
           <img src="/icon.png" alt="" width="26" height="26" />
@@ -55,6 +66,7 @@ function Shell(props: { brand: Brand; title: string; section: Section; flash?: F
           {link("/admin", "albums", "Albums")}
           {link("/admin/clients", "clients", "Clients")}
           {link("/admin/settings", "settings", "Settings")}
+          <ThemeSwitch />
           <form method="post" action="/admin/logout">
             <button class="link">Log out</button>
           </form>
@@ -83,9 +95,25 @@ function Shell(props: { brand: Brand; title: string; section: Section; flash?: F
   );
 }
 
+/** Light, dark or follow the device: three icons in the top bar, the current one lit. */
+function ThemeSwitch() {
+  const mode = (name: "light" | "dark" | "system", icon: "sun" | "moon" | "monitor", label: string) => (
+    <button type="button" data-theme-set={name} title={label} aria-label={label} aria-pressed="false">
+      <Icon name={icon} />
+    </button>
+  );
+  return (
+    <div class="theme" role="group" aria-label="Colour theme">
+      {mode("light", "sun", "Light")}
+      {mode("system", "monitor", "Match system")}
+      {mode("dark", "moon", "Dark")}
+    </div>
+  );
+}
+
 export function AuthPage({ brand, setup, error }: { brand: Brand; setup: boolean; error?: string }) {
   return (
-    <Page title="Vignette" brand={brand} css={css} vars={vars(brand)}>
+    <Page title="Vignette" brand={brand} css={css} vars={vars} themed>
       <main class="auth">
         <img src="/icon.png" alt="" width="56" height="56" />
         {setup && <p class="step">Step 1 of 2</p>}
@@ -139,7 +167,15 @@ export function Albums(props: { brand: Brand; albums: AlbumCard[]; outdated: num
         </p>
       )}
       <div class="head">
-        <h1>Albums</h1>
+        <div>
+          <h1>Albums</h1>
+          {albums.length > 0 && (
+            <p class="sub">
+              {albums.length} {albums.length === 1 ? "album" : "albums"} ·{" "}
+              {photoCount(albums.reduce((n, a) => n + a.count, 0))}
+            </p>
+          )}
+        </div>
         <form method="post" action="/admin/albums" class="create">
           <input name="title" placeholder="New album title" aria-label="New album title" required />
           <button class="btn accent">
@@ -148,7 +184,11 @@ export function Albums(props: { brand: Brand; albums: AlbumCard[]; outdated: num
         </form>
       </div>
       {albums.length === 0 && (
-        <p class="empty muted">No albums yet. Create one above, then drop in your photos.</p>
+        <p class="empty muted">
+          <Icon name="image" />
+          <strong>No albums yet</strong>
+          <span>Create one above, then drop in your photos.</span>
+        </p>
       )}
       <AlbumCards albums={albums} />
     </Shell>
@@ -166,7 +206,7 @@ function AlbumCards({ albums }: { albums: AlbumCard[] }) {
           <div class="meta">
             <h2>{a.title}</h2>
             <p class="muted">
-              {a.count} photos · {bytes(a.bytes)} · {shortDate(a.updated_at)}
+              {photoCount(a.count)} · {bytes(a.bytes)} · {shortDate(a.updated_at)}
             </p>
             <p class="badges">
               {a.locked > 0 && (
@@ -509,7 +549,12 @@ export function Clients({ brand, clients, flash }: { brand: Brand; clients: Clie
   return (
     <Shell brand={brand} title="Clients" section="clients" flash={flash}>
       <div class="head">
-        <h1>Clients</h1>
+        <div>
+          <h1>Clients</h1>
+          {clients.length > 0 && (
+            <p class="sub">One link and one password for everything you shoot for them.</p>
+          )}
+        </div>
         <form method="post" action="/admin/clients" class="create">
           <input name="name" placeholder="New client name" aria-label="New client name" required />
           <button class="btn accent">
@@ -519,7 +564,9 @@ export function Clients({ brand, clients, flash }: { brand: Brand; clients: Clie
       </div>
       {clients.length === 0 && (
         <p class="empty muted">
-          Add a recurring client to give them one link for every shoot, now and in the future.
+          <Icon name="users" />
+          <strong>No clients yet</strong>
+          <span>Add a recurring client to give them one link for every shoot, now and in the future.</span>
         </p>
       )}
       <div class="cards">
@@ -600,7 +647,11 @@ export function ClientEditor(props: {
             </button>
           </form>
           {albums.length === 0 && (
-            <p class="empty muted">No albums yet. Albums you create here appear in the portal right away.</p>
+            <p class="empty muted">
+              <Icon name="image" />
+              <strong>No albums yet</strong>
+              <span>Albums you create here appear in the portal right away.</span>
+            </p>
           )}
           <AlbumCards albums={albums} />
         </section>
@@ -680,134 +731,150 @@ export function Settings(props: { brand: Brand; plan: RebuildPlan; flash?: Flash
     <Shell brand={brand} title="Settings" section="settings" flash={flash}>
       <SettingsHead tab="general" />
       <div class="settings">
-        <form method="post" enctype="multipart/form-data" class="panel stack">
-          <h2>Brand</h2>
-          <Field label="Business name">
-            <input name="name" value={brand.name} placeholder="Jane Doe Photography" />
-          </Field>
-          <Field
-            label="Logo"
-            hint="PNG or SVG with a transparent background works best. Also used for watermarks."
-          >
+        <form method="post" enctype="multipart/form-data" class="column">
+          <section class="panel stack">
+            <h2>Brand</h2>
+            <p class="lede">Who the galleries are from, and how clients reach you.</p>
+            <Field label="Business name">
+              <input name="name" value={brand.name} placeholder="Jane Doe Photography" />
+            </Field>
+            <Field
+              label="Logo"
+              hint="PNG or SVG with a transparent background works best. Also used for watermarks."
+            >
+              {brand.logo > 0 && (
+                <img
+                  class="logo-preview"
+                  src={logoUrl(brand)}
+                  alt="Current logo"
+                  style={`background:${brand.bg}`}
+                />
+              )}
+              <input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
+            </Field>
             {brand.logo > 0 && (
-              <img
-                class="logo-preview"
-                src={logoUrl(brand)}
-                alt="Current logo"
-                style={`background:${brand.bg}`}
-              />
+              <label class="check">
+                <input type="checkbox" name="remove_logo" /> Remove logo
+              </label>
             )}
-            <input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" />
-          </Field>
-          {brand.logo > 0 && (
-            <label class="check">
-              <input type="checkbox" name="remove_logo" /> Remove logo
-            </label>
-          )}
-          <Field label="Website" hint="Your logo links back here from every gallery.">
-            <input inputmode="url" name="website" value={brand.website} placeholder="https://example.com" />
-          </Field>
-          <div class="pair">
-            <Field label="Contact email">
-              <input type="email" name="email" value={brand.email} />
+            <Field label="Website" hint="Your logo links back here from every gallery.">
+              <input inputmode="url" name="website" value={brand.website} placeholder="https://example.com" />
             </Field>
-            <Field label="Phone">
-              <input type="tel" name="phone" value={brand.phone} />
-            </Field>
-          </div>
+            <div class="pair">
+              <Field label="Contact email">
+                <input type="email" name="email" value={brand.email} />
+              </Field>
+              <Field label="Phone">
+                <input type="tel" name="phone" value={brand.phone} />
+              </Field>
+            </div>
+          </section>
 
-          <h2>Gallery theme</h2>
-          <div class="pair">
-            <Field label="Background">
-              <input type="color" name="bg" value={brand.bg} />
-            </Field>
-            <Field label="Accent">
-              <input type="color" name="accent" value={brand.accent} />
-            </Field>
-          </div>
-          <Field
-            label="Typeface"
-            hint="Google Fonts are served from your own domain, so your clients' browsers never contact Google."
-          >
-            <select name="font" data-font-preview="font-preview">
-              {(["Built in", "Google Fonts"] as const).map((group) => (
-                <optgroup label={group}>
-                  {Object.entries(typefaces)
-                    .filter(([, face]) => !!face.google === (group === "Google Fonts"))
-                    .map(([key, face]) => (
-                      <option
-                        value={key}
-                        selected={brand.font === key}
-                        data-stack={face.stack}
-                        data-css={face.google ? fontCss(key) : ""}
-                      >
-                        {face.label}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </Field>
-          <div
-            class="font-preview"
-            id="font-preview"
-            aria-hidden="true"
-            style={`background:${brand.bg};color:${brightness(brand.bg) > 0.6 ? "#161616" : "#f2efe9"};font-family:${face.stack}`}
-          >
-            {face.google && <link rel="stylesheet" href={fontCss(brand.font)} />}
-            <small>June 14 · 48 photos</small>
-            <strong>Summer in Lisbon</strong>
-            <span>Thank you for a wonderful day. Your photos are ready.</span>
-          </div>
-
-          <Field label="Cover photo height" hint="How tall the photo at the top of each album is.">
-            <select name="cover">
-              {Object.entries(coverHeights).map(([key, label]) => (
-                <option value={key} selected={brand.cover === key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </Field>
-
-          <h2>Watermark</h2>
-          <div class="pair">
-            <Field label="Position">
-              <select name="wmPosition">
-                <option value="corner" selected={brand.wmPosition === "corner"}>
-                  Bottom right
-                </option>
-                <option value="center" selected={brand.wmPosition === "center"}>
-                  Center
-                </option>
+          <section class="panel stack">
+            <h2>Gallery theme</h2>
+            <p class="lede">The colours and typeface your clients see.</p>
+            <div class="pair">
+              <Field label="Background">
+                <input type="color" name="bg" value={brand.bg} />
+              </Field>
+              <Field label="Accent">
+                <input type="color" name="accent" value={brand.accent} />
+              </Field>
+            </div>
+            <Field
+              label="Typeface"
+              hint="Google Fonts are served from your own domain, so your clients' browsers never contact Google."
+            >
+              <select name="font" data-font-preview="font-preview">
+                {(["Built in", "Google Fonts"] as const).map((group) => (
+                  <optgroup label={group}>
+                    {Object.entries(typefaces)
+                      .filter(([, face]) => !!face.google === (group === "Google Fonts"))
+                      .map(([key, face]) => (
+                        <option
+                          value={key}
+                          selected={brand.font === key}
+                          data-stack={face.stack}
+                          data-ui={uiStack(face.stack)}
+                          data-css={face.google ? fontCss(key) : ""}
+                        >
+                          {face.label}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
               </select>
             </Field>
-            <Field label="Size (% of width)">
-              <input type="number" name="wmSize" min="5" max="80" value={brand.wmSize} />
-            </Field>
-          </div>
-          <Field label="Opacity">
-            <input type="number" name="wmOpacity" min="0.1" max="1" step="0.05" value={brand.wmOpacity} />
-          </Field>
+            <div
+              class="font-preview"
+              id="font-preview"
+              aria-hidden="true"
+              style={`background:${brand.bg};color:${brightness(brand.bg) > 0.6 ? "#161616" : "#f2efe9"};font-family:${face.stack};--ui:${uiStack(face.stack)}`}
+            >
+              {face.google && <link rel="stylesheet" href={fontCss(brand.font)} />}
+              <small>June 14 · 48 photos</small>
+              <strong>Summer in Lisbon</strong>
+              <span>Thank you for a wonderful day. Your photos are ready.</span>
+            </div>
 
-          <h2 id="email">Email</h2>
-          <Field
-            label="Sender address"
-            hint={
-              <>
-                Client emails come from this address, and replies go to your contact email. Its domain must be
-                onboarded to{" "}
-                <a href={docs.emailStart} target="_blank" rel="noopener">
-                  Cloudflare Email Sending
-                </a>
-                . Save, then send a test from <a href="/admin/settings/diagnostics#test-email">Diagnostics</a>
-                .
-              </>
-            }
-          >
-            <input type="email" name="sender" value={brand.sender} placeholder="gallery@yourstudio.com" />
-          </Field>
-          <button class="btn accent">Save settings</button>
+            <Field label="Cover photo height" hint="How tall the photo at the top of each album is.">
+              <select name="cover">
+                {Object.entries(coverHeights).map(([key, label]) => (
+                  <option value={key} selected={brand.cover === key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </section>
+
+          <section class="panel stack">
+            <h2>Watermark</h2>
+            <p class="lede">Your logo, or your name when there is no logo, over each photo.</p>
+            <div class="pair">
+              <Field label="Position">
+                <select name="wmPosition">
+                  <option value="corner" selected={brand.wmPosition === "corner"}>
+                    Bottom right
+                  </option>
+                  <option value="center" selected={brand.wmPosition === "center"}>
+                    Center
+                  </option>
+                </select>
+              </Field>
+              <Field label="Size (% of width)">
+                <input type="number" name="wmSize" min="5" max="80" value={brand.wmSize} />
+              </Field>
+            </div>
+            <Field label="Opacity">
+              <input type="number" name="wmOpacity" min="0.1" max="1" step="0.05" value={brand.wmOpacity} />
+            </Field>
+          </section>
+
+          <section class="panel stack" id="email">
+            <h2>Email</h2>
+            <Field
+              label="Sender address"
+              hint={
+                <>
+                  Client emails come from this address, and replies go to your contact email. Its domain must
+                  be onboarded to{" "}
+                  <a href={docs.emailStart} target="_blank" rel="noopener">
+                    Cloudflare Email Sending
+                  </a>
+                  . Save, then send a test from{" "}
+                  <a href="/admin/settings/diagnostics#test-email">Diagnostics</a>.
+                </>
+              }
+            >
+              <input type="email" name="sender" value={brand.sender} placeholder="gallery@yourstudio.com" />
+            </Field>
+          </section>
+
+          <div class="savebar">
+            <span class="hint">Changes apply to every gallery as soon as you save.</span>
+            <button class="btn accent">Save settings</button>
+          </div>
         </form>
 
         <div class="column">
@@ -1077,7 +1144,7 @@ export function Welcome(props: {
 }) {
   const { brand, result } = props;
   return (
-    <Page title="Set up email · Vignette" brand={brand} css={css} vars={vars(brand)} script="admin">
+    <Page title="Set up email · Vignette" brand={brand} css={css} vars={vars} script="admin" themed>
       <main class="auth wide">
         <img src="/icon.png" alt="" width="56" height="56" />
         <p class="step">Step 2 of 2</p>

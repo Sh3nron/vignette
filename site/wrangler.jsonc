@@ -1,0 +1,8 @@
+{
+  // Vignette's landing page: static files only, no Worker code. It deploys on its own
+  // (`vp run site:deploy`) and has nothing to do with the gallery Worker in ../wrangler.jsonc.
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "vignette-site",
+  "compatibility_date": "2026-11-04",
+  "assets": { "directory": "./public", "not_found_handling": "404-page" },
+}

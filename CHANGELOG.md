@@ -4,6 +4,13 @@ Every change people will notice, newest first. The Release workflow turns the **
 
 ## Unreleased
 
+- The dashboard opens in dark mode, and a small switch in the top bar changes it to light or to match your device. It remembers your choice on that browser
+- The dashboard's light theme now follows Lightroom: cool grey panels, white fields and Adobe blue for where you are and the main button on each page. Your accent colour now belongs to your galleries only
+- A fresh look for the dashboard: calmer colours, clearer fields and buttons, tidier album cards and a sign-in page to match, in light and dark
+- Settings are grouped into Brand, Gallery theme, Watermark and Email, and Save stays in reach at the bottom of the screen as you scroll
+- Galleries are more refined: dates, counts and photo details are set in a clean sans-serif beside your typeface, the photo grid fits more photos per row on wide screens, and your message to the client is set off with a line in your accent colour
+- The password page and client portals are more polished, with your accent colour on the lock and a card around the form
+
 ## [1.0.0] - 2026-11-10
 
 The first stable release of Vignette.

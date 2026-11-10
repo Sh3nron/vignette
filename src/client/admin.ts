@@ -15,6 +15,32 @@ interface Watermark {
   text: string;
 }
 
+// Colour theme: dark unless chosen otherwise. /theme.js applies the saved choice before the page is
+// drawn; this saves a new one, marks the current one, and crossfades between the two looks.
+const themeButtons = document.querySelectorAll<HTMLElement>("[data-theme-set]");
+const markTheme = () => {
+  const current = document.documentElement.dataset.theme ?? "dark";
+  for (const button of themeButtons)
+    button.setAttribute("aria-pressed", String(button.dataset.themeSet === current));
+};
+markTheme();
+for (const button of themeButtons) {
+  button.addEventListener("click", () => {
+    const apply = () => {
+      document.documentElement.dataset.theme = button.dataset.themeSet;
+      markTheme();
+    };
+    try {
+      localStorage.setItem("vignette-theme", button.dataset.themeSet!);
+    } catch {
+      // Private windows can refuse storage: the choice then lasts until the page is closed.
+    }
+    if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      document.startViewTransition(apply);
+    } else apply();
+  });
+}
+
 // Copy buttons, password generator and confirmation prompts.
 addEventListener("click", (event) => {
   const el = (event.target as Element).closest<HTMLElement>("[data-copy],[data-generate],[data-confirm]");
@@ -102,10 +128,11 @@ const fontSelect = document.querySelector<HTMLSelectElement>("select[data-font-p
 if (fontSelect) {
   const preview = document.getElementById(fontSelect.dataset.fontPreview!)!;
   const show = () => {
-    const { stack, css } = fontSelect.selectedOptions[0]!.dataset;
+    const { stack, css, ui } = fontSelect.selectedOptions[0]!.dataset;
     if (css && !document.querySelector(`link[href="${css}"]`))
       document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: css }));
     preview.style.fontFamily = stack!;
+    preview.style.setProperty("--ui", ui!);
   };
   fontSelect.onchange = show;
   show();

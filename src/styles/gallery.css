@@ -4,19 +4,31 @@
   display: grid;
   place-items: center;
   padding: var(--gutter);
+  background:
+    radial-gradient(70% 55% at 50% 0%, color-mix(in oklab, var(--accent) 14%, transparent), transparent),
+    var(--bg);
 }
 
 .card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  width: min(100%, 400px);
+  gap: 16px;
+  width: min(100%, 440px);
+  padding: clamp(32px, 7vw, 48px) clamp(22px, 6vw, 44px);
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: color-mix(in oklab, var(--fg) 3%, var(--bg));
+  box-shadow: 0 40px 80px -50px rgb(0 0 0 / 0.55);
   text-align: center;
 }
 
 .card .brandmark {
-  margin-bottom: 20px;
+  margin-bottom: 18px;
+}
+
+.card .muted {
+  text-wrap: balance;
 }
 
 /* Arrival: each line rises in reading order, a beat apart. */
@@ -59,7 +71,8 @@
 }
 
 .card h1 {
-  font-size: 2rem;
+  font-size: clamp(1.7rem, 5vw, 2.1rem);
+  text-wrap: balance;
 }
 
 .card p {
@@ -71,9 +84,10 @@
   place-items: center;
   width: 52px;
   height: 52px;
-  border: 1px solid var(--line);
   border-radius: 50%;
-  font-size: 1.25rem;
+  background: color-mix(in oklab, var(--accent) 16%, transparent);
+  font-size: 1.2rem;
+  color: var(--accent);
 }
 
 .unlock {
@@ -81,7 +95,19 @@
   flex-direction: column;
   gap: 10px;
   width: 100%;
-  margin-top: 8px;
+  margin-top: 10px;
+}
+
+.unlock input,
+.unlock .btn {
+  min-height: 50px;
+  border-radius: 999px;
+  font-size: 0.95rem;
+}
+
+.unlock input {
+  padding-inline: 1.4em;
+  text-align: center;
 }
 
 .brandmark {
@@ -102,7 +128,8 @@ img.brandmark {
   flex-wrap: wrap;
   justify-content: center;
   gap: 6px 22px;
-  font-size: 0.875rem;
+  font-family: var(--ui);
+  font-size: 0.82rem;
   color: var(--muted);
 }
 
@@ -183,8 +210,8 @@ img.brandmark {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to top, rgb(0 0 0 / 0.62), transparent 55%),
-    linear-gradient(to bottom, rgb(0 0 0 / 0.38), transparent 28%);
+    linear-gradient(to top, rgb(0 0 0 / 0.72), rgb(0 0 0 / 0.28) 32%, transparent 62%),
+    linear-gradient(to bottom, rgb(0 0 0 / 0.42), transparent 26%);
 }
 
 @keyframes settle {
@@ -265,13 +292,17 @@ img.brandmark {
 .hero h1 {
   font-size: clamp(2.4rem, 7vw, 5.2rem);
   line-height: 1;
+  letter-spacing: -0.022em;
   text-wrap: balance;
+  text-shadow: 0 1px 30px rgb(0 0 0 / 0.25);
 }
 
 .eyebrow {
   margin: 0 0 14px;
-  font-size: 0.75rem;
-  letter-spacing: 0.2em;
+  font-family: var(--ui);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   opacity: 0.85;
 }
@@ -281,7 +312,8 @@ img.brandmark {
   align-items: center;
   gap: 6px;
   margin-bottom: 18px;
-  font-size: 0.85rem;
+  font-family: var(--ui);
+  font-size: 0.8rem;
   opacity: 0.85;
   transition: opacity var(--quick);
 }
@@ -312,21 +344,33 @@ img.brandmark {
 
 .intro {
   animation: rise 900ms var(--ease) 500ms both;
-  max-width: 680px;
-  margin: clamp(40px, 7vw, 80px) auto 0;
+  max-width: 660px;
+  margin: clamp(44px, 7vw, 84px) auto 0;
   padding: 0 var(--gutter);
-  font-size: 1.15rem;
+  font-size: clamp(1.1rem, 2vw, 1.3rem);
+  line-height: 1.65;
   text-align: center;
+  text-wrap: pretty;
   white-space: pre-line;
-  color: var(--muted);
+  color: color-mix(in oklab, var(--fg) 78%, var(--bg));
+}
+
+/* A hairline in the brand's accent sets the note apart from the photos. */
+.intro::before {
+  content: "";
+  display: block;
+  width: 40px;
+  height: 1px;
+  margin: 0 auto clamp(22px, 3vw, 32px);
+  background: var(--accent);
 }
 
 /* Justified rows in pure CSS: tiles grow in proportion to their aspect ratio. */
 .grid {
-  --row: clamp(150px, 22vw, 300px);
+  --row: clamp(150px, 19vw, 270px);
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: clamp(4px, 0.6vw, 8px);
   padding: clamp(40px, 6vw, 72px) var(--gutter);
 }
 
@@ -336,9 +380,11 @@ img.brandmark {
 }
 
 .tile {
+  position: relative;
   flex: calc(var(--r) * 100) 1 calc(var(--r) * var(--row));
   aspect-ratio: var(--r);
   overflow: hidden;
+  border-radius: 2px;
   transition:
     opacity var(--slow) var(--ease) var(--delay, 0ms),
     translate 800ms var(--ease) var(--delay, 0ms);
@@ -379,8 +425,9 @@ img.brandmark {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 18px;
-  padding: 48px var(--gutter) 64px;
+  gap: 16px;
+  margin: 0 var(--gutter);
+  padding: clamp(44px, 6vw, 72px) 0 max(clamp(48px, 7vw, 80px), env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
 
@@ -429,7 +476,13 @@ img.brandmark {
 
 .portal-head h1 {
   font-size: clamp(2.4rem, 6vw, 4.4rem);
+  letter-spacing: -0.022em;
   text-wrap: balance;
+}
+
+.portal-head .eyebrow {
+  color: var(--accent);
+  opacity: 1;
 }
 
 .albums {
@@ -442,20 +495,46 @@ img.brandmark {
 }
 
 .album h2 {
-  margin-top: 16px;
-  font-size: 1.35rem;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  font-size: 1.4rem;
+  line-height: 1.2;
   transition: color var(--quick);
+}
+
+/* An arrow steps in beside the title: the whole card is the way in. */
+.album h2::after {
+  content: "→";
+  font-family: var(--ui);
+  font-size: 1rem;
+  opacity: 0;
+  translate: -8px 0;
+  transition:
+    opacity var(--standard) var(--ease),
+    translate var(--standard) var(--ease);
+}
+
+.album:hover h2::after,
+.album:focus-visible h2::after {
+  opacity: 1;
+  translate: none;
 }
 
 .album p {
   margin: 6px 0 0;
-  font-size: 0.875rem;
+  font-family: var(--ui);
+  font-size: 0.8rem;
+  letter-spacing: 0.01em;
 }
 
 .album-cover {
   view-transition-class: photo;
   aspect-ratio: 4 / 3;
   overflow: hidden;
+  border-radius: 2px;
 }
 
 .album-cover img {
@@ -535,8 +614,10 @@ img.brandmark {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: max(10px, env(safe-area-inset-top)) 12px 10px 20px;
-  font-size: 0.875rem;
+  padding: max(10px, env(safe-area-inset-top)) 12px 10px 22px;
+  font-family: var(--ui);
+  font-size: 0.8rem;
+  letter-spacing: 0.06em;
   font-variant-numeric: tabular-nums;
 }
 
@@ -717,28 +798,31 @@ img.brandmark {
 }
 
 .info h2 {
-  margin-bottom: 26px;
-  font-size: 1.1rem;
+  margin-bottom: 22px;
+  font-size: 1.2rem;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
 .info dl {
   margin: 0;
+  font-family: var(--ui);
 }
 
 .info dt {
-  font-size: 0.7rem;
-  letter-spacing: 0.14em;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.info dt:not(:first-child) {
-  margin-top: 18px;
-}
-
 .info dd {
-  margin: 3px 0 0;
+  margin: 4px 0 14px;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 720px) {
