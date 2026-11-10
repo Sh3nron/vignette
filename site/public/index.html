@@ -8,7 +8,7 @@
       name="description"
       content="Vignette is an open-source client photo gallery for photographers. Password-protected albums, client portals, your branding and one-click downloads, deployed to your own Cloudflare account."
     />
-    <meta name="theme-color" content="#0e0d0c" />
+    <meta name="theme-color" content="#1b1b1b" />
     <meta name="color-scheme" content="dark" />
     <link rel="icon" href="/icon.png" />
     <meta property="og:type" content="website" />
@@ -21,19 +21,48 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" as="image" href="/img/gallery-hero.webp" fetchpriority="high" />
     <style>
+      /*
+       * A Lightroom-style workspace: neutral charcoal panels, hairline borders, small capitals and
+       * a light sans, with gold as the one colour. The metal on the headline words comes from
+       * metallic-paint.js; everything else is CSS.
+       *
+       * Motion is "Premium": one decelerating curve for entrances, 150ms feedback, 500ms
+       * entrances and 0% overshoot. Primary motion is transform and opacity only; the hero
+       * staggers in 80ms apart, the page below arrives with Animated Content (React Bits) as it
+       * scrolls into view, the bento panels light up under the pointer, and a slow gleam crosses
+       * the gold buttons. Every bit of it stands down for prefers-reduced-motion.
+       */
       :root {
-        --bg: #0e0d0c;
-        --raised: #161514;
-        --fg: #f2efe9;
-        --muted: #a39e94;
-        --line: #2a2826;
-        --accent: #c9a26b;
-        --on-accent: #17130c;
-        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
-        --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+        color-scheme: dark;
+        --bg: #1b1b1b;
+        --panel: #252525;
+        --raised: #2e2e2e;
+        --fg: #e6e6e6;
+        --muted: #9b9b9b;
+        --line: #393939;
+        --gold: #f2c46b;
+        --gold-deep: #9a6b1c;
+        --gold-pale: #fff1c9;
+        --gold-metal: linear-gradient(
+          100deg,
+          var(--gold-deep) 0%,
+          var(--gold) 30%,
+          var(--gold-pale) 48%,
+          var(--gold) 62%,
+          #a87a24 100%
+        );
+        --on-accent: #2b1e06;
+        --sans:
+          "Adobe Clean", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+          sans-serif;
         --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
         --gutter: clamp(20px, 5vw, 64px);
-        --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+        /* Motion identity: one signature curve, three durations. */
+        --ease: cubic-bezier(0.05, 0.7, 0.1, 1);
+        --ease-io: cubic-bezier(0.4, 0, 0.2, 1);
+        --quick: 150ms;
+        --standard: 500ms;
+        --slow: 800ms;
       }
 
       *,
@@ -57,6 +86,11 @@
         text-rendering: optimizeLegibility;
       }
 
+      ::selection {
+        background: var(--gold);
+        color: var(--on-accent);
+      }
+
       img {
         display: block;
         max-width: 100%;
@@ -77,34 +111,62 @@
 
       h1,
       h2 {
-        font-family: var(--serif);
-        font-weight: 400;
-        letter-spacing: -0.02em;
-        line-height: 1.04;
+        font-weight: 300;
+        letter-spacing: -0.025em;
+        line-height: 1.06;
         text-wrap: balance;
       }
 
       h1 {
-        font-size: clamp(2.7rem, 7vw, 5.4rem);
+        font-size: clamp(2.6rem, 6.6vw, 5rem);
       }
 
       h2 {
-        font-size: clamp(2rem, 4.4vw, 3.3rem);
+        font-size: clamp(1.9rem, 4.2vw, 3.1rem);
       }
 
       h3 {
-        font-size: 1.05rem;
+        font-size: 1rem;
         font-weight: 600;
-        letter-spacing: -0.005em;
+        letter-spacing: 0;
       }
 
+      /* The gold word. Gold gradient type by default; the metal paints over it where WebGL allows. */
       em {
-        font-style: italic;
-        color: var(--accent);
+        position: relative;
+        display: inline-block;
+        font-style: normal;
+        font-weight: 700;
+        letter-spacing: 0;
+        white-space: nowrap;
+        background: var(--gold-metal);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      em[data-state="wait"],
+      em[data-state="live"] {
+        background: none;
+      }
+
+      /* Placed by landing.js so the metal's baseline sits exactly on the live text's. */
+      .gold-paint {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        translate: -50% -50%;
+        pointer-events: none;
+      }
+
+      .gold-paint .metallic-paint-canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
       }
 
       :focus-visible {
-        outline: 2px solid var(--accent);
+        outline: 2px solid var(--gold);
         outline-offset: 3px;
         border-radius: 4px;
       }
@@ -117,16 +179,17 @@
       }
 
       .eyebrow {
-        font-size: 0.72rem;
+        font-size: 0.7rem;
         font-weight: 600;
-        letter-spacing: 0.2em;
+        letter-spacing: 0.22em;
         text-transform: uppercase;
-        color: var(--accent);
+        color: var(--gold);
       }
 
       .lede {
         max-width: 38em;
-        font-size: clamp(1.05rem, 1.6vw, 1.22rem);
+        font-size: clamp(1.05rem, 1.6vw, 1.2rem);
+        font-weight: 300;
         color: var(--muted);
         text-wrap: pretty;
       }
@@ -136,60 +199,71 @@
         align-items: center;
         justify-content: center;
         gap: 0.55em;
-        min-height: 48px;
+        min-height: 46px;
         padding: 0 1.5em;
-        border: 1px solid var(--line);
+        border: 1px solid #4a4a4a;
         border-radius: 999px;
-        font-size: 0.95rem;
+        font-size: 0.92rem;
         font-weight: 600;
         white-space: nowrap;
         transition:
-          background 150ms,
-          border-color 150ms,
-          scale 250ms var(--ease);
+          background var(--quick) var(--ease-io),
+          border-color var(--quick) var(--ease-io),
+          transform 250ms var(--ease);
       }
 
       .btn:hover {
-        border-color: #55514b;
+        border-color: #6a6a6a;
         background: #ffffff0d;
+        transform: translateY(-1px);
       }
 
+      /* Press in fast, settle back slower. */
       .btn:active {
-        scale: 0.97;
+        transform: scale(0.97);
+        transition-duration: var(--quick), var(--quick), 60ms;
       }
 
       .btn.primary {
-        border-color: var(--accent);
-        background: var(--accent);
+        position: relative;
+        overflow: hidden;
+        isolation: isolate;
+        border-color: var(--gold);
+        background: linear-gradient(180deg, #f8d88f, #e9b95a);
         color: var(--on-accent);
       }
 
       .btn.primary:hover {
-        background: #d6b17c;
+        background: linear-gradient(180deg, #fbe0a2, #f0c46c);
       }
 
       .btn.small {
-        min-height: 38px;
+        min-height: 36px;
         padding: 0 1.1em;
-        font-size: 0.85rem;
+        font-size: 0.82rem;
       }
 
       .btn svg {
         width: 1.1em;
         height: 1.1em;
         flex: none;
+        transition: transform 250ms var(--ease);
       }
 
-      /* ——— Top bar ——— */
+      .btn:hover svg {
+        transform: translateY(-2px);
+      }
+
+      /* ——— Top bar: a module picker ——— */
 
       .top {
         position: sticky;
         top: 0;
         z-index: 10;
-        border-bottom: 1px solid #ffffff0f;
-        background: #0e0d0ccc;
-        backdrop-filter: saturate(1.5) blur(16px);
-        -webkit-backdrop-filter: saturate(1.5) blur(16px);
+        border-bottom: 1px solid var(--line);
+        background-color: #1b1b1bd9;
+        backdrop-filter: saturate(1.4) blur(14px);
+        -webkit-backdrop-filter: saturate(1.4) blur(14px);
       }
 
       .top .wrap {
@@ -197,16 +271,16 @@
         align-items: center;
         justify-content: space-between;
         gap: 20px;
-        min-height: 68px;
+        min-height: 62px;
       }
 
       .brand {
         display: flex;
         align-items: center;
         gap: 11px;
-        font-family: var(--serif);
-        font-size: 1.3rem;
-        letter-spacing: -0.01em;
+        font-size: 1.15rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
       }
 
       .brand img {
@@ -217,19 +291,43 @@
         display: flex;
         align-items: center;
         gap: clamp(14px, 2.4vw, 30px);
-        font-size: 0.9rem;
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
         color: var(--muted);
       }
 
       .top nav a:not(.btn) {
-        transition: color 150ms;
+        position: relative;
+        padding: 6px 0;
+        transition: color var(--quick) var(--ease-io);
+      }
+
+      /* The gold rule draws in from the left. */
+      .top nav a:not(.btn)::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        height: 1px;
+        background: var(--gold);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform 250ms var(--ease);
       }
 
       .top nav a:not(.btn):hover {
         color: var(--fg);
       }
 
+      .top nav a:not(.btn):hover::after {
+        transform: scaleX(1);
+      }
+
       .top nav .btn {
+        letter-spacing: 0.1em;
         color: var(--on-accent);
       }
 
@@ -242,13 +340,13 @@
         text-align: center;
       }
 
-      /* A warm light from above, like a softbox over the page. */
+      /* A warm light from above, like a softbox over the page. It breathes, slowly. */
       .hero::before {
         content: "";
         position: absolute;
         inset: 0 0 auto;
         height: 900px;
-        background: radial-gradient(60% 55% at 50% 0%, #c9a26b2e, transparent 70%);
+        background: radial-gradient(60% 55% at 50% 0%, #f2c46b26, transparent 70%);
         pointer-events: none;
       }
 
@@ -289,28 +387,29 @@
         padding-right: clamp(0px, 5vw, 64px);
       }
 
-      /* A browser window drawn in CSS around each screenshot. */
+      /* An app window drawn in CSS around each screenshot. */
       .window {
         overflow: hidden;
-        border: 1px solid #ffffff1c;
-        border-radius: clamp(8px, 1.2vw, 14px);
-        background: #1a1918;
+        border: 1px solid #ffffff1a;
+        border-radius: clamp(6px, 1vw, 10px);
+        background: #202020;
         box-shadow:
-          0 0 0 1px #00000080,
-          0 50px 100px -40px #000000e6;
+          0 0 0 1px #000000a0,
+          0 50px 100px -40px #000000f0;
       }
 
       .window::before {
         content: attr(data-url);
         display: block;
         padding: 9px 66px;
-        border-bottom: 1px solid #ffffff12;
+        border-bottom: 1px solid #00000080;
         background:
-          radial-gradient(circle at 18px 50%, #ffffff2e 4px, transparent 4.6px),
-          radial-gradient(circle at 34px 50%, #ffffff2e 4px, transparent 4.6px),
-          radial-gradient(circle at 50px 50%, #ffffff2e 4px, transparent 4.6px);
-        font: 0.72rem var(--mono);
-        color: #8a857c;
+          radial-gradient(circle at 18px 50%, #ffffff26 4px, transparent 4.6px),
+          radial-gradient(circle at 34px 50%, #ffffff26 4px, transparent 4.6px),
+          radial-gradient(circle at 50px 50%, #ffffff26 4px, transparent 4.6px),
+          linear-gradient(#2f2f2f, #282828);
+        font: 0.7rem var(--mono);
+        color: #8c8c8c;
         text-align: center;
         white-space: nowrap;
         overflow: hidden;
@@ -323,7 +422,7 @@
 
       .phone {
         overflow: hidden;
-        border: clamp(4px, 0.6vw, 7px) solid #23211f;
+        border: clamp(4px, 0.6vw, 7px) solid #2a2a2a;
         border-radius: clamp(18px, 3vw, 38px);
         background: #111;
         box-shadow:
@@ -346,7 +445,7 @@
         gap: 1px;
         margin-top: clamp(96px, 12vw, 160px);
         border: 1px solid var(--line);
-        border-radius: 18px;
+        border-radius: 8px;
         overflow: hidden;
         background: var(--line);
         text-align: left;
@@ -354,13 +453,15 @@
 
       .facts div {
         padding: clamp(18px, 2.4vw, 28px);
-        background: var(--bg);
+        background: var(--panel);
       }
 
       .facts strong {
         display: block;
-        font: 400 clamp(1.5rem, 2.6vw, 2.1rem) / 1.1 var(--serif);
-        letter-spacing: -0.02em;
+        font-size: clamp(1.25rem, 2.2vw, 1.7rem);
+        font-weight: 300;
+        line-height: 1.15;
+        letter-spacing: -0.015em;
       }
 
       .facts span {
@@ -428,7 +529,7 @@
         left: 0;
         width: 12px;
         height: 1px;
-        background: var(--accent);
+        background: var(--gold);
       }
 
       .list strong {
@@ -444,36 +545,609 @@
         margin-top: clamp(20px, 3vw, 40px);
       }
 
-      .cards {
+      /*
+       * Magic Bento (React Bits): a grid of panels lit by the pointer. A spotlight and a gold edge
+       * follow the cursor across the whole grid, each panel tilts and leans toward it, and a
+       * ripple of light crosses the grid on arrival and on click. magic-bento.js drives it.
+       */
+      .bento {
+        --mb-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+        --mb-surface: linear-gradient(180deg, #2b2b2b 0%, #232323 100%);
+        --mb-edge: #ffffff12;
+        --mb-highlight: #ffffff0f;
+        --mb-shadow: 0 24px 48px -28px #000000d9, 0 8px 18px -12px #00000099;
+        --mb-ink: #ececec;
+        --mb-muted: #9b9b9b;
+        --mb-glow-alpha: 0.9;
+        --mb-spot-alpha: 0.085;
+        --mb-radius: 12px;
+        --mb-pad: 22px;
+        position: relative;
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 16px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-auto-rows: minmax(214px, auto);
+        grid-auto-flow: row dense;
+        gap: 12px;
       }
 
-      .card {
+      .bento.three {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-auto-rows: minmax(190px, auto);
+      }
+
+      @supports (transition-timing-function: linear(0, 1)) {
+        .bento {
+          --mb-spring: linear(
+            0,
+            0.0603,
+            0.2033,
+            0.3821,
+            0.5633,
+            0.7258,
+            0.8584,
+            0.9574,
+            1.0242,
+            1.0634,
+            1.0809,
+            1.0828,
+            1.0747,
+            1.0613,
+            1.046,
+            1.0313,
+            1.0186,
+            1.0085,
+            1.0012,
+            0.9965,
+            0.994,
+            0.9931,
+            0.9933,
+            0.9941,
+            0.9953,
+            0.9966,
+            0.9978,
+            0.9988,
+            1
+          );
+        }
+      }
+
+      .magic-bento__cell {
+        position: relative;
+        min-width: 0;
+        min-height: 0;
+        --mb-delay: 0ms;
+      }
+
+      .bento .wide {
+        grid-column: span 2;
+      }
+
+      /* The cells wait out of sight only once the script has taken charge of the entrance. */
+      .bento[data-intro] .magic-bento__cell {
+        opacity: 0;
+        transform: translate3d(0, 16px, 0) scale(0.97);
+      }
+
+      .bento[data-intro] .magic-bento__cell[data-state="in"] {
+        opacity: 1;
+        transform: none;
+        transition:
+          opacity 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--mb-delay),
+          transform 760ms var(--mb-spring) var(--mb-delay);
+      }
+
+      .magic-bento__card {
+        position: relative;
         display: flex;
         flex-direction: column;
-        gap: 8px;
-        padding: clamp(20px, 2.4vw, 28px);
-        border: 1px solid var(--line);
-        border-radius: 18px;
-        background: var(--raised);
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        border-radius: var(--mb-radius);
+        background: var(--mb-surface);
+        box-shadow: var(--mb-shadow);
+        color: var(--mb-ink);
+        isolation: isolate;
+        transform: perspective(900px) translate3d(var(--mb-tx, 0px), var(--mb-ty, 0px), 0)
+          rotateX(var(--mb-rx, 0deg)) rotateY(var(--mb-ry, 0deg)) scale(var(--mb-press, 1));
+        user-select: none;
+        -webkit-user-select: none;
       }
 
-      .card p {
-        font-size: 0.94rem;
-        color: var(--muted);
+      /* The spotlight inside a panel, brightest under the pointer. */
+      .magic-bento__light {
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border-radius: inherit;
+        background: radial-gradient(
+          var(--mb-spot-size) circle at var(--mb-x, -999px) var(--mb-y, -999px),
+          rgba(var(--mb-glow-rgb), calc(var(--mb-spot-alpha) * var(--mb-hot, 0))) 0%,
+          rgba(var(--mb-glow-rgb), calc(var(--mb-spot-alpha) * var(--mb-hot, 0) * 0.837)) 30%,
+          rgba(var(--mb-glow-rgb), calc(var(--mb-spot-alpha) * var(--mb-hot, 0) * 0.317)) 60%,
+          rgba(var(--mb-glow-rgb), 0) 100%
+        );
+        pointer-events: none;
       }
 
-      .card svg {
-        width: 22px;
-        height: 22px;
-        margin-bottom: 10px;
+      .magic-bento__rim {
+        position: absolute;
+        inset: 0;
+        z-index: 3;
+        border-radius: inherit;
+        box-shadow:
+          inset 0 0 0 1px var(--mb-edge),
+          inset 0 1px 0 var(--mb-highlight);
+        pointer-events: none;
+      }
+
+      /* A 1px gold edge that glows near the pointer, with the click ripple travelling along it. */
+      .magic-bento__border {
+        position: absolute;
+        inset: 0;
+        z-index: 4;
+        padding: 1px;
+        border-radius: inherit;
+        background:
+          radial-gradient(
+            var(--mb-border-size) circle at var(--mb-x, -999px) var(--mb-y, -999px),
+            rgba(var(--mb-glow-rgb), calc(var(--mb-glow-alpha) * var(--mb-near, 0))) 0%,
+            rgba(var(--mb-glow-rgb), calc(var(--mb-glow-alpha) * var(--mb-near, 0) * 0.837)) 30%,
+            rgba(var(--mb-glow-rgb), calc(var(--mb-glow-alpha) * var(--mb-near, 0) * 0.317)) 60%,
+            rgba(var(--mb-glow-rgb), 0) 100%
+          ),
+          radial-gradient(
+            circle at var(--mb-wx, -999px) var(--mb-wy, -999px),
+            rgba(var(--mb-glow-rgb), 0) calc(var(--mb-wr, 0px) - 110px),
+            rgba(var(--mb-glow-rgb), calc(var(--mb-glow-alpha) * var(--mb-wa, 0) * 0.32))
+              calc(var(--mb-wr, 0px) - 52px),
+            rgba(var(--mb-glow-rgb), calc(var(--mb-glow-alpha) * var(--mb-wa, 0) * 0.94))
+              calc(var(--mb-wr, 0px) - 10px),
+            rgba(var(--mb-glow-rgb), calc(var(--mb-glow-alpha) * var(--mb-wa, 0)))
+              calc(var(--mb-wr, 0px) - 3px),
+            rgba(var(--mb-glow-rgb), 0) var(--mb-wr, 0px)
+          );
+        -webkit-mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask:
+          linear-gradient(#000 0 0) content-box exclude,
+          linear-gradient(#000 0 0);
+        pointer-events: none;
+      }
+
+      .magic-bento__content {
+        position: relative;
+        z-index: 2;
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 12px;
+        min-height: 0;
+        padding: var(--mb-pad);
+      }
+
+      .magic-bento__header {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        color: var(--mb-muted);
+        font-size: 0.68rem;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      .magic-bento__icon {
+        display: grid;
+        width: 18px;
+        height: 18px;
+        flex: none;
+        place-items: center;
+      }
+
+      .magic-bento__icon svg {
+        width: 18px;
+        height: 18px;
         fill: none;
-        stroke: var(--accent);
+        stroke: var(--gold);
         stroke-width: 1.5;
         stroke-linecap: round;
         stroke-linejoin: round;
+      }
+
+      .magic-bento__visual {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        justify-content: center;
+        gap: 10px;
+        min-height: 0;
+      }
+
+      .magic-bento__text {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        margin-top: auto;
+      }
+
+      .magic-bento__title {
+        font-size: 1.02rem;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        line-height: 1.25;
+      }
+
+      .magic-bento__description {
+        font-size: 0.9rem;
+        line-height: 1.5;
+        color: var(--mb-muted);
+      }
+
+      /* Two small illustrations for the wide panels. */
+      .mb-field {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        max-width: 340px;
+        padding: 8px 8px 8px 14px;
+        border: 1px solid #ffffff1a;
+        border-radius: 8px;
+        background: #1a1a1a;
+        font: 0.95rem/1 var(--mono);
+        letter-spacing: 0.18em;
+        color: var(--mb-ink);
+      }
+
+      .mb-field b {
+        padding: 7px 12px;
+        border: 1px solid color-mix(in oklab, var(--gold) 55%, transparent);
+        border-radius: 999px;
+        font: 600 0.7rem/1 var(--sans);
+        letter-spacing: 0.04em;
+        color: var(--gold);
+      }
+
+      .mb-versions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        font: 0.78rem/1 var(--mono);
+        color: var(--mb-muted);
+      }
+
+      .mb-versions span {
+        padding: 7px 10px;
+        border: 1px solid #ffffff1a;
+        border-radius: 6px;
+        background: #1a1a1a;
+      }
+
+      .mb-versions span:last-child {
+        border-color: color-mix(in oklab, var(--gold) 55%, transparent);
+        color: var(--gold);
+      }
+
+      /*
+       * The screenshot viewer, recycled from the gallery's own (src/styles/gallery.css): the
+       * screenshot morphs out of its place on the page, the next one slides in from the side it
+       * lies on, and the bar and arrows step aside after a few still seconds. lightbox.js drives it.
+       */
+      .zoom {
+        position: relative;
+        display: block;
+        width: 100%;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: inherit;
+        font: inherit;
+        line-height: 0;
+        cursor: zoom-in;
+      }
+
+      .zoom img {
+        view-transition-class: photo;
+      }
+
+      .zoom:focus-visible {
+        outline-offset: -4px;
+      }
+
+      /* A small expand mark appears when a screenshot is hovered or focused. */
+      .zoom-mark {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        display: grid;
+        width: 34px;
+        height: 34px;
+        place-items: center;
+        border-radius: 50%;
+        background: #141414cc;
+        box-shadow: inset 0 0 0 1px #ffffff1f;
+        color: var(--gold);
+        opacity: 0;
+        scale: 0.85;
+        transition:
+          opacity var(--quick) var(--ease-io),
+          scale 250ms var(--ease);
+        pointer-events: none;
+      }
+
+      .zoom:hover .zoom-mark,
+      .zoom:focus-visible .zoom-mark {
+        opacity: 1;
+        scale: 1;
+      }
+
+      .vi {
+        width: 1.15em;
+        height: 1.15em;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      .locked {
+        overflow: hidden;
+      }
+
+      .viewer {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: grid;
+        grid-template: auto 1fr / 1fr;
+        /* --pull (0–1) is how far a swipe down has dragged the screenshot: the page shows through. */
+        background: color-mix(in oklab, #121212 calc(100% - var(--pull, 0) * 85%), transparent);
+      }
+
+      .viewer[hidden] {
+        display: none;
+      }
+
+      .viewer .frame {
+        position: relative;
+        margin: 0;
+        view-transition-name: photo;
+        view-transition-class: photo;
+      }
+
+      .viewer .frame > img {
+        display: block;
+        max-width: 100%;
+        max-height: calc(100dvh - 150px);
+        border-radius: 6px;
+        box-shadow:
+          0 0 0 1px #ffffff1a,
+          0 30px 80px -30px #000;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+
+      /* Photos keep their shape while they morph between boxes. Two copies cross-fading would
+         ghost, so only the arriving one is drawn, solid, the whole way. */
+      ::view-transition-old(*.photo),
+      ::view-transition-new(*.photo) {
+        height: 100%;
+        object-fit: cover;
+        animation: none;
+        mix-blend-mode: normal;
+      }
+
+      ::view-transition-old(*.photo) {
+        opacity: 0;
+      }
+
+      ::view-transition-old(root) {
+        animation: 200ms var(--ease-io) both vt-out;
+      }
+
+      ::view-transition-new(root) {
+        animation: 340ms var(--ease) 60ms both vt-in;
+      }
+
+      ::view-transition-group(*) {
+        animation-duration: 450ms;
+        animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      /* Putting one away is quicker than bringing it out. */
+      .closing::view-transition-group(photo) {
+        animation-duration: 340ms;
+      }
+
+      @keyframes vt-out {
+        to {
+          opacity: 0;
+        }
+      }
+
+      @keyframes vt-in {
+        from {
+          opacity: 0;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        ::view-transition-group(*),
+        ::view-transition-old(*),
+        ::view-transition-new(*) {
+          animation: none !important;
+        }
+      }
+
+      .viewer-bar,
+      .viewer .nav,
+      .caption {
+        animation: viewer-fade 400ms var(--ease) 150ms backwards;
+        transition: opacity var(--quick);
+      }
+
+      @keyframes viewer-fade {
+        from {
+          opacity: 0;
+        }
+      }
+
+      .dragging .viewer-bar,
+      .dragging .nav,
+      .dragging .caption {
+        opacity: 0;
+      }
+
+      /* After a few still seconds with a mouse, everything but the screenshot fades away. */
+      .viewer.idle {
+        cursor: none;
+      }
+
+      .viewer.idle .viewer-bar,
+      .viewer.idle .nav,
+      .viewer.idle .caption {
+        opacity: 0;
+        transition: opacity 700ms var(--ease-io);
+      }
+
+      .viewer-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: max(10px, env(safe-area-inset-top)) 12px 10px 22px;
+        font-size: 0.8rem;
+        letter-spacing: 0.06em;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+      }
+
+      .actions {
+        display: flex;
+        gap: 4px;
+      }
+
+      .icon-btn {
+        display: grid;
+        place-items: center;
+        width: 42px;
+        height: 42px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--fg);
+        font-size: 1.15rem;
+        cursor: pointer;
+        transition:
+          background var(--quick) var(--ease-io),
+          scale 250ms var(--ease);
+      }
+
+      .icon-btn:active {
+        scale: 0.9;
+        transition-duration: var(--quick), 60ms;
+      }
+
+      .icon-btn:hover {
+        background: #ffffff1a;
+      }
+
+      .viewer .vstage {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-width: 0;
+        min-height: 0;
+        padding: 0 clamp(8px, 5vw, 76px) 56px;
+        /* Swipes belong to lightbox.js, pinches to the browser; once zoomed in, panning does too. */
+        touch-action: pinch-zoom;
+        overscroll-behavior: contain;
+      }
+
+      .viewer.zoomed .vstage {
+        touch-action: auto;
+      }
+
+      .caption {
+        position: absolute;
+        right: 0;
+        bottom: 14px;
+        left: 0;
+        max-width: min(62ch, 100% - 32px);
+        margin: 0 auto;
+        font-size: 0.82rem;
+        line-height: 1.45;
+        text-align: center;
+        color: var(--muted);
+        text-wrap: balance;
+      }
+
+      .viewer .nav {
+        position: absolute;
+        z-index: 2;
+        top: 50%;
+        display: grid;
+        place-items: center;
+        width: 48px;
+        height: 48px;
+        margin-top: -52px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--fg);
+        font-size: 1.5rem;
+        opacity: 0.55;
+        cursor: pointer;
+        transition: opacity var(--quick);
+      }
+
+      .viewer .nav .vi {
+        transition: translate var(--standard) var(--ease);
+      }
+
+      .viewer .nav:hover {
+        opacity: 1;
+      }
+
+      .viewer .prev:hover .vi {
+        translate: -3px 0;
+      }
+
+      .viewer .next:hover .vi {
+        translate: 3px 0;
+      }
+
+      .viewer .prev {
+        left: 12px;
+      }
+
+      .viewer .next {
+        right: 12px;
+      }
+
+      /* On touch the arrows stay, over a soft backing so they read against any screenshot. */
+      @media (hover: none) {
+        .viewer .nav {
+          width: 40px;
+          height: 40px;
+          background: #141414a6;
+          opacity: 0.8;
+        }
+
+        .viewer .prev {
+          left: 6px;
+        }
+
+        .viewer .next {
+          right: 6px;
+        }
       }
 
       .shots {
@@ -506,8 +1180,12 @@
 
       .steps li::before {
         content: "0" counter(step);
-        font: 400 2.2rem/1 var(--serif);
-        color: var(--accent);
+        width: fit-content;
+        font: 200 2.4rem/1 var(--sans);
+        background: var(--gold-metal);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
       }
 
       .steps p {
@@ -523,7 +1201,7 @@
       p code,
       li code {
         padding: 0.12em 0.4em;
-        border-radius: 5px;
+        border-radius: 4px;
         background: #ffffff12;
         font-size: 0.86em;
         color: var(--fg);
@@ -534,15 +1212,15 @@
         padding: 20px 24px;
         overflow-x: auto;
         border: 1px solid var(--line);
-        border-radius: 14px;
-        background: var(--raised);
+        border-radius: 8px;
+        background: #141414;
         font-size: 0.86rem;
         line-height: 1.75;
-        color: #d9d4ca;
+        color: #d4d4d4;
       }
 
       pre .c {
-        color: #6f6a62;
+        color: #6c6c6c;
       }
 
       .note {
@@ -557,13 +1235,13 @@
         text-decoration: underline;
         text-decoration-color: #ffffff40;
         text-underline-offset: 3px;
-        transition: text-decoration-color 150ms;
+        transition: text-decoration-color var(--quick) var(--ease-io);
       }
 
       .note a:hover,
       .foot a:hover,
       .fine a:hover {
-        text-decoration-color: var(--accent);
+        text-decoration-color: var(--gold);
       }
 
       /* ——— Closing ——— */
@@ -572,7 +1250,7 @@
         margin-top: clamp(80px, 11vw, 150px);
         padding: clamp(64px, 9vw, 120px) 0;
         border-top: 1px solid var(--line);
-        background: radial-gradient(50% 90% at 50% 100%, #c9a26b24, transparent 70%);
+        background: radial-gradient(50% 90% at 50% 100%, #f2c46b1f, transparent 70%);
         text-align: center;
       }
 
@@ -615,21 +1293,94 @@
         opacity: 0.75;
       }
 
-      /* Sections ease up into place as they scroll into view, where the browser can do it in CSS. */
-      @supports (animation-timeline: view()) {
+      /* ——— Motion ——— */
+
+      @media (prefers-reduced-motion: no-preference) {
+        /* On load the hero arrives top to bottom, 80ms apart: the headline leads, the screenshots follow. */
+        .enter {
+          animation: enter var(--standard) var(--ease) both;
+          animation-delay: calc(var(--d, 0) * 80ms);
+        }
+
+        .stage.enter {
+          animation-duration: 700ms;
+        }
+
+        .stage .phone {
+          animation:
+            enter 600ms var(--ease) 560ms both,
+            drift linear both;
+          animation-timeline: auto, scroll(root);
+          animation-range:
+            normal,
+            0 700px;
+        }
+
+        .hero::before {
+          animation: breathe 10s ease-in-out infinite alternate;
+        }
+
+        /* A slow gleam crosses the gold buttons: 2s sweep, 4s pause. */
+        .cta .btn.primary::after {
+          content: "";
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          background: linear-gradient(105deg, transparent 38%, #ffffff8c 50%, transparent 62%);
+          translate: -120% 0;
+          animation: gleam 6s var(--ease-io) 2.4s infinite;
+        }
+      }
+
+      @keyframes enter {
+        from {
+          opacity: 0;
+          translate: 0 20px;
+        }
+      }
+
+      @keyframes drift {
+        to {
+          transform: translateY(-56px);
+        }
+      }
+
+      @keyframes breathe {
+        from {
+          opacity: 0.75;
+          transform: translateY(-14px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(10px);
+        }
+      }
+
+      @keyframes gleam {
+        0% {
+          translate: -120% 0;
+        }
+        33%,
+        100% {
+          translate: 120% 0;
+        }
+      }
+
+      /* The bar firms up as the page scrolls out from under it. */
+      @supports (animation-timeline: scroll()) {
         @media (prefers-reduced-motion: no-preference) {
-          .reveal {
-            animation: reveal linear both;
-            animation-timeline: view();
-            animation-range: entry 0% entry 55%;
+          .top {
+            animation: bar linear both;
+            animation-timeline: scroll(root);
+            animation-range: 0 140px;
           }
         }
       }
 
-      @keyframes reveal {
+      @keyframes bar {
         from {
-          opacity: 0;
-          translate: 0 36px;
+          border-color: transparent;
+          background-color: transparent;
         }
       }
 
@@ -649,8 +1400,12 @@
           grid-template-columns: 1fr;
         }
 
-        .cards {
+        .bento {
           grid-template-columns: 1fr 1fr;
+        }
+
+        .bento.three {
+          grid-template-columns: 1fr;
         }
 
         .facts {
@@ -671,7 +1426,14 @@
           display: none;
         }
 
-        .cards,
+        .bento {
+          grid-template-columns: 1fr;
+        }
+
+        .bento .wide {
+          grid-column: auto;
+        }
+
         .shots {
           grid-template-columns: 1fr;
         }
@@ -711,14 +1473,14 @@
     <main>
       <div class="hero">
         <div class="wrap">
-          <p class="eyebrow">Open source · Self-hosted · On your domain</p>
-          <h1>Client galleries that are <em>entirely yours.</em></h1>
-          <p class="lede">
+          <p class="eyebrow enter" style="--d: 0">Open source · Self-hosted · On your domain</p>
+          <h1 class="enter" style="--d: 1">Client galleries that are <em data-gold>entirely yours.</em></h1>
+          <p class="lede enter" style="--d: 2">
             Vignette delivers your photos the way you'd want to receive them: private albums, a portal for
             every client, your branding and one-click downloads. It runs in your own Cloudflare account, with
             no subscription to anyone's platform.
           </p>
-          <div class="cta">
+          <div class="cta enter" style="--d: 3">
             <a
               class="btn primary"
               href="https://deploy.workers.cloudflare.com/?url=https://github.com/Sh3nron/vignette/tree/stable"
@@ -738,9 +1500,11 @@
             </a>
             <a class="btn" href="https://github.com/Sh3nron/vignette">View on GitHub</a>
           </div>
-          <p class="fine">Free and MIT licensed. Set up in a few minutes, with no server to look after.</p>
+          <p class="fine enter" style="--d: 4">
+            Free and MIT licensed. Set up in a few minutes, with no server to look after.
+          </p>
 
-          <div class="stage">
+          <div class="stage enter" style="--d: 5">
             <div class="window" data-url="gallery.yourstudio.com">
               <img
                 src="/img/gallery-hero.webp"
@@ -760,7 +1524,7 @@
             </div>
           </div>
 
-          <div class="facts">
+          <div class="facts" data-animate data-stagger="0.08">
             <div>
               <strong>Your domain</strong>
               <span>Clients see your studio's name in the address bar, not ours.</span>
@@ -783,7 +1547,7 @@
 
       <section id="clients">
         <div class="wrap">
-          <div class="head reveal">
+          <div class="head" data-animate>
             <p class="eyebrow">For your clients</p>
             <h2>A gallery that gets out of the way of the photographs.</h2>
             <p class="lede">
@@ -791,7 +1555,7 @@
               link, a password and their photos.
             </p>
           </div>
-          <div class="window reveal" data-url="gallery.yourstudio.com/a/big-sur">
+          <div class="window" data-animate data-url="gallery.yourstudio.com/a/big-sur">
             <img
               src="/img/viewer-info.webp"
               width="1600"
@@ -800,7 +1564,7 @@
               alt="The full-screen viewer with the info panel open: dimensions, file size, capture time, camera, lens and exposure"
             />
           </div>
-          <div class="duo reveal">
+          <div class="duo" data-animate data-stagger="0.12">
             <div class="window" data-url="gallery.yourstudio.com/a/big-sur">
               <img
                 src="/img/gallery-grid.webp"
@@ -820,34 +1584,65 @@
               />
             </div>
           </div>
-          <div class="cards reveal" style="margin-top: clamp(28px, 4vw, 48px)">
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 5h16v14H4zM4 15.5l4.5-4.5 4 4 2.5-2.5 5 5M15 9.4v.1" />
-              </svg>
-              <h3>A viewer worth the photos</h3>
-              <p>
-                Keyboard, swipe and pinch, a link to every photo, and sharper copies on Retina and 4K screens.
-              </p>
+          <div class="bento three" data-bento style="margin-top: clamp(28px, 4vw, 48px)">
+            <div class="magic-bento__cell">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 5h16v14H4zM4 15.5l4.5-4.5 4 4 2.5-2.5 5 5M15 9.4v.1" /></svg></span
+                    >Viewer
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">A viewer worth the photos</h3>
+                    <p class="magic-bento__description">
+                      Keyboard, swipe and pinch, a link to every photo, and sharper copies on Retina and 4K
+                      screens.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16.5v-5M12 7.6v.1" />
-              </svg>
-              <h3>Details, Lightroom style</h3>
-              <p>
-                An info panel slides out with camera, lens, exposure and capture time. Location is never
-                shown.
-              </p>
+            <div class="magic-bento__cell">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM12 16.5v-5M12 7.6v.1"
+                        /></svg></span
+                    >Details
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">Details, Lightroom style</h3>
+                    <p class="magic-bento__description">
+                      An info panel slides out with camera, lens, exposure and capture time. Location is never
+                      shown.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3.5v12M6.5 10.5l5.5 5.5 5.5-5.5M4.5 20.5h15" />
-              </svg>
-              <h3>One-click downloads</h3>
-              <p>
-                One photo or the whole album as a ZIP, with a real progress bar. Or make an album view only.
-              </p>
+            <div class="magic-bento__cell">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 3.5v12M6.5 10.5l5.5 5.5 5.5-5.5M4.5 20.5h15" /></svg></span
+                    >Downloads
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">One-click downloads</h3>
+                    <p class="magic-bento__description">
+                      One photo or the whole album as a ZIP, with a real progress bar. Or make an album view
+                      only.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
           </div>
         </div>
@@ -855,7 +1650,7 @@
 
       <section id="portals">
         <div class="wrap split">
-          <div class="head reveal">
+          <div class="head" data-animate>
             <p class="eyebrow">Client portals</p>
             <h2>One link per client, for every shoot.</h2>
             <p class="lede">
@@ -870,7 +1665,7 @@
               <li><strong>One password</strong> opens the portal and everything in it.</li>
             </ul>
           </div>
-          <div class="window reveal" data-url="gallery.yourstudio.com/c/ellis">
+          <div class="window" data-animate data-url="gallery.yourstudio.com/c/ellis">
             <img
               src="/img/portal.webp"
               width="1600"
@@ -884,7 +1679,7 @@
 
       <section id="dashboard">
         <div class="wrap">
-          <div class="head reveal">
+          <div class="head" data-animate>
             <p class="eyebrow">For you</p>
             <h2>Drop in the photos. Share the link. Done.</h2>
             <p class="lede">
@@ -892,7 +1687,7 @@
               right in your browser, so uploads are quick and there is nothing to configure.
             </p>
           </div>
-          <div class="window reveal" data-url="gallery.yourstudio.com/admin">
+          <div class="window" data-animate data-url="gallery.yourstudio.com/admin">
             <img
               src="/img/editor.webp"
               width="1600"
@@ -901,7 +1696,7 @@
               alt="The album editor: an upload dropzone, the photo grid and the album's settings"
             />
           </div>
-          <div class="shots reveal">
+          <div class="shots" data-animate data-stagger="0.12">
             <div class="window" data-url="gallery.yourstudio.com/admin">
               <img
                 src="/img/share.webp"
@@ -921,60 +1716,129 @@
               />
             </div>
           </div>
-          <div class="cards reveal" style="margin-top: clamp(28px, 4vw, 48px)">
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11" />
-              </svg>
-              <h3>Passwords you control</h3>
-              <p>
-                Add, change or remove a password at any time. Changing one locks out old visitors immediately.
-              </p>
+          <div class="bento" data-bento style="margin-top: clamp(28px, 4vw, 48px)">
+            <div class="magic-bento__cell wide">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11" /></svg></span
+                    >Access
+                  </div>
+                  <div class="magic-bento__visual" aria-hidden="true">
+                    <div class="mb-field"><span>••••••••••</span><b>Generate</b></div>
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">Passwords you control</h3>
+                    <p class="magic-bento__description">
+                      Add, change or remove a password at any time. Changing one locks out old visitors
+                      immediately.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z" />
-              </svg>
-              <h3>Your brand, not ours</h3>
-              <p>Your logo, colours and contact details, and 20 typefaces served from your own domain.</p>
+            <div class="magic-bento__cell">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8l-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"
+                        /></svg></span
+                    >Brand
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">Your brand, not ours</h3>
+                    <p class="magic-bento__description">
+                      Your logo, colours and contact details, and 20 typefaces served from your own domain.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
-                />
-              </svg>
-              <h3>Watermarks and download control</h3>
-              <p>
-                Per album: view only, web-size or full resolution, with an overlay or burned-in watermark.
-              </p>
+            <div class="magic-bento__cell">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path
+                          d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"
+                        /></svg></span
+                    >Export
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">Watermarks and download control</h3>
+                    <p class="magic-bento__description">
+                      Per album: view only, web-size or full resolution, with an overlay or burned-in
+                      watermark.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 6h18v12H3zM3.5 6.5 12 13l8.5-6.5" />
-              </svg>
-              <h3>Branded client emails</h3>
-              <p>
-                Invite a client when an album is ready, and tell them when you add more, from your own
-                address.
-              </p>
+            <div class="magic-bento__cell">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M3 6h18v12H3zM3.5 6.5 12 13l8.5-6.5" /></svg></span
+                    >Email
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">Branded client emails</h3>
+                    <p class="magic-bento__description">
+                      Invite a client when an album is ready, and tell them when you add more, from your own
+                      address.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              <h3>Diagnostics built in</h3>
-              <p>
-                One page checks the database, storage, cache and email, and explains any fix in plain
-                language.
-              </p>
+            <div class="magic-bento__cell">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span
+                    >Health
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">Diagnostics built in</h3>
+                    <p class="magic-bento__description">
+                      One page checks the database, storage, cache and email, and explains any fix in plain
+                      language.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
-            <div class="card">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />
-              </svg>
-              <h3>Updates you can trust</h3>
-              <p>
-                Stable releases, each tested on a blank install and as an upgrade. Your data migrates itself.
-              </p>
+            <div class="magic-bento__cell wide">
+              <article class="magic-bento__card">
+                <div class="magic-bento__content">
+                  <div class="magic-bento__header">
+                    <span class="magic-bento__icon"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" /></svg></span
+                    >Updates
+                  </div>
+                  <div class="magic-bento__visual" aria-hidden="true">
+                    <div class="mb-versions"><span>v1.0.0</span>→<span>v1.1.0 · data migrated</span></div>
+                  </div>
+                  <div class="magic-bento__text">
+                    <h3 class="magic-bento__title">Updates you can trust</h3>
+                    <p class="magic-bento__description">
+                      Stable releases, each tested on a blank install and as an upgrade. Your data migrates
+                      itself.
+                    </p>
+                  </div>
+                </div>
+              </article>
             </div>
           </div>
         </div>
@@ -982,7 +1846,7 @@
 
       <section id="cost">
         <div class="wrap split flip">
-          <div class="window reveal" data-url="gallery.yourstudio.com/a/big-sur">
+          <div class="window" data-animate data-url="gallery.yourstudio.com/a/big-sur">
             <img
               src="/img/gate.webp"
               width="1600"
@@ -991,7 +1855,7 @@
               alt="The password page of a private album"
             />
           </div>
-          <div class="head reveal">
+          <div class="head" data-animate>
             <p class="eyebrow">Cost and privacy</p>
             <h2>Built to cost close to nothing to run.</h2>
             <p class="lede">
@@ -1027,11 +1891,11 @@
 
       <section id="start">
         <div class="wrap">
-          <div class="head center reveal">
+          <div class="head center" data-animate>
             <p class="eyebrow">Get started</p>
             <h2>From nothing to your first gallery in three steps.</h2>
           </div>
-          <ol class="steps reveal">
+          <ol class="steps" data-animate data-stagger="0.1">
             <li>
               <h3>Deploy</h3>
               <p>
@@ -1055,7 +1919,7 @@
             </li>
           </ol>
           <pre
-            class="reveal"
+            data-animate
           ><code><span class="c"># Prefer the command line? You need a Cloudflare account and Vite+ (viteplus.dev).</span>
 git clone --branch stable https://github.com/Sh3nron/vignette &amp;&amp; cd vignette
 vp install
@@ -1069,9 +1933,9 @@ vp run deploy</code></pre>
       </section>
 
       <div class="close">
-        <div class="wrap">
+        <div class="wrap" data-animate data-stagger="0.1">
           <img src="/icon.png" alt="" width="72" height="72" loading="lazy" />
-          <h2>Your photographs. Your clients. <em>Your gallery.</em></h2>
+          <h2>Your photographs. Your clients. <em data-gold>Your gallery.</em></h2>
           <p class="lede">Deploy Vignette today, and keep it for as long as you like.</p>
           <div class="cta" style="margin-top: 10px">
             <a
@@ -1103,5 +1967,6 @@ vp run deploy</code></pre>
         </small>
       </div>
     </footer>
+    <script type="module" src="/landing.js"></script>
   </body>
 </html>
