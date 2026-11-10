@@ -1059,3 +1059,166 @@ h3 {
 .hint code {
   font-size: 0.9em;
 }
+
+/* ——— Dialogs ——— */
+
+/*
+ * A modal that grows in from just below full size over a dimming backdrop, and leaves faster
+ * than it came. On phones it's a sheet that rises from the bottom.
+ */
+.dialog {
+  width: min(100% - 32px, 480px);
+  max-height: min(100dvh - 48px, 760px);
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 30px 80px -30px rgb(0 0 0 / 0.6);
+  opacity: 0;
+  scale: 0.96;
+  translate: 0 8px;
+  transition:
+    opacity 180ms var(--ease-in),
+    scale 180ms var(--ease-in),
+    translate 180ms var(--ease-in),
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+
+.dialog[open] {
+  opacity: 1;
+  scale: 1;
+  translate: none;
+  transition-duration: 300ms;
+  transition-timing-function: var(--ease);
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    scale: 0.96;
+    translate: 0 8px;
+  }
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 0);
+  backdrop-filter: blur(0);
+  transition:
+    background 200ms,
+    backdrop-filter 200ms,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.dialog[open]::backdrop {
+  background: rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(3px);
+}
+
+@starting-style {
+  .dialog[open]::backdrop {
+    background: rgb(0 0 0 / 0);
+    backdrop-filter: blur(0);
+  }
+}
+
+.dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 14px 10px 22px;
+  background: var(--card);
+}
+
+.dialog-head h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dialog > .stack {
+  padding: 4px 22px 22px;
+}
+
+.dialog h3.first {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.dialog .flash {
+  margin: 0;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition:
+    background var(--quick),
+    color var(--quick),
+    scale 200ms var(--ease);
+}
+
+.icon-btn:hover {
+  background: var(--soft);
+  color: var(--fg);
+}
+
+.icon-btn:active {
+  scale: 0.9;
+  transition-duration: var(--quick), var(--quick), 60ms;
+}
+
+.head .badges {
+  margin-top: 10px;
+}
+
+.panel h3 {
+  margin-top: 6px;
+}
+
+@media (max-width: 520px) {
+  .dialog {
+    width: 100%;
+    max-width: none;
+    max-height: 88dvh;
+    margin: auto 0 0;
+    border-radius: 18px 18px 0 0;
+    border-bottom: 0;
+    scale: 1;
+    translate: 0 100%;
+    transition-duration: 220ms;
+  }
+
+  .dialog[open] {
+    translate: none;
+    transition-duration: 380ms;
+  }
+
+  @starting-style {
+    .dialog[open] {
+      scale: 1;
+      translate: 0 100%;
+    }
+  }
+
+  .dialog > .stack {
+    padding-bottom: max(22px, env(safe-area-inset-bottom));
+  }
+}

@@ -183,8 +183,16 @@ function AlbumCards({ albums }: { albums: AlbumCard[] }) {
   );
 }
 
+/** Opens the Share dialog. `command` is native; admin.ts stands in where it isn't supported yet. */
+const ShareButton = () => (
+  <button type="button" class="btn accent" commandfor="share" command="show-modal">
+    <Icon name="share" /> Share
+  </button>
+);
+
 /**
- * The link, copy buttons and the email form, for an album or a client portal. Who to email is
+ * The Share dialog: the link, copy buttons and the email form, for an album or a client portal.
+ * It opens from the Share button in the page's header. Who to email is
  * picked right here: for an album, any client or a brand-new one; a missing email address can be
  * typed in and is saved to the client. Fields for the other choices stay disabled until chosen.
  */
@@ -208,89 +216,105 @@ function Share(props: {
   const mode = !client ? "new" : client.email ? "ok" : "noemail";
   const show = (when: string) => ({ hidden: mode !== when, disabled: mode !== when });
   return (
-    <section class="panel stack share">
-      <h2>Share</h2>
-      <input readonly value={props.link} aria-label="Link" class="link-field" />
-      <div class="row buttons">
-        <button type="button" class="btn" data-copy={props.link}>
-          <Icon name="copy" /> Copy link
+    <dialog id="share" class="dialog" closedby="any" aria-labelledby="share-title">
+      <div class="dialog-head">
+        <h2 id="share-title">Share “{props.title}”</h2>
+        <button type="button" class="icon-btn" commandfor="share" command="close" aria-label="Close">
+          <Icon name="close" />
         </button>
-        {password && (
-          <button
-            type="button"
-            class="btn"
-            data-copy={`${props.title}\n${props.link}\nPassword: ${password}`}
-          >
-            <Icon name="copy" /> Copy with password
-          </button>
-        )}
       </div>
-
-      <h3>Email</h3>
-      {!props.sender ? (
-        <div class="callout">
-          <p>
-            <strong>Email isn't set up yet.</strong> Add the address client emails come from, then send a
-            branded invitation from here.
-          </p>
-          <a class="btn" href="/admin/settings#email">
-            Set up email
-          </a>
+      <div class="stack">
+        <h3 class="first">Link</h3>
+        <div class="row">
+          <input readonly value={props.link} aria-label="Link" class="link-field" />
+          <button type="button" class="btn" data-copy={props.link}>
+            <Icon name="copy" /> Copy
+          </button>
         </div>
-      ) : (
-        <form method="post" action={props.action} class="stack" data-locked={props.albumLocked ? "1" : ""}>
-          {picking && clients.length > 0 && (
-            <Field label="Send to">
-              <select name="client" data-recipient>
-                {clients.map((c) => (
-                  <option
-                    value={c.id}
-                    selected={c.id === client?.id}
-                    data-email={c.email}
-                    data-locked={c.password ? "1" : ""}
-                  >
-                    {c.name}
-                    {c.email ? ` · ${c.email}` : " · no email yet"}
+        {password && (
+          <div class="row buttons">
+            <button
+              type="button"
+              class="btn"
+              data-copy={`${props.title}\n${props.link}\nPassword: ${password}`}
+            >
+              <Icon name="copy" /> Copy link with password
+            </button>
+          </div>
+        )}
+
+        <h3>Email</h3>
+        {!props.sender ? (
+          <div class="callout">
+            <p>
+              <strong>Email isn't set up yet.</strong> Add the address client emails come from, then send a
+              branded invitation from here.
+            </p>
+            <a class="btn" href="/admin/settings#email">
+              Set up email
+            </a>
+          </div>
+        ) : (
+          <form method="post" action={props.action} class="stack" data-locked={props.albumLocked ? "1" : ""}>
+            {picking && clients.length > 0 && (
+              <Field label="Send to">
+                <select name="client" data-recipient>
+                  {clients.map((c) => (
+                    <option
+                      value={c.id}
+                      selected={c.id === client?.id}
+                      data-email={c.email}
+                      data-locked={c.password ? "1" : ""}
+                    >
+                      {c.name}
+                      {c.email ? ` · ${c.email}` : " · no email yet"}
+                    </option>
+                  ))}
+                  <option value="new" selected={!client}>
+                    + New client…
                   </option>
-                ))}
-                <option value="new" selected={!client}>
-                  + New client…
-                </option>
-              </select>
-            </Field>
-          )}
-          {picking && clients.length === 0 && <input type="hidden" name="client" value="new" />}
-          {picking && (
-            <fieldset class="stack" data-when="new" {...show("new")}>
-              <Field label="Client name">
-                <input name="name" placeholder="Mara Ellis" autocomplete="off" required />
+                </select>
               </Field>
-              <Field label="Their email">
-                <input type="email" name="email" placeholder="mara@example.com" autocomplete="off" required />
+            )}
+            {picking && clients.length === 0 && <input type="hidden" name="client" value="new" />}
+            {picking && (
+              <fieldset class="stack" data-when="new" {...show("new")}>
+                <Field label="Client name">
+                  <input name="name" placeholder="Mara Ellis" autocomplete="off" required />
+                </Field>
+                <Field label="Their email">
+                  <input
+                    type="email"
+                    name="email"
+                    placeholder="mara@example.com"
+                    autocomplete="off"
+                    required
+                  />
+                </Field>
+              </fieldset>
+            )}
+            <fieldset class="stack" data-when="noemail" {...show("noemail")}>
+              <Field label="Their email" hint="Saved to the client, so you only type it once.">
+                <input type="email" name="email" placeholder="name@example.com" autocomplete="off" required />
               </Field>
             </fieldset>
-          )}
-          <fieldset class="stack" data-when="noemail" {...show("noemail")}>
-            <Field label="Their email" hint="Saved to the client, so you only type it once.">
-              <input type="email" name="email" placeholder="name@example.com" autocomplete="off" required />
-            </Field>
-          </fieldset>
-          <label class="check" data-when-locked hidden={!password}>
-            <input type="checkbox" name="include_password" checked /> Include the password
-          </label>
-          <button class="btn accent">
-            <Icon name="send" /> {props.button}
-          </button>
-          <p class="hint">
-            {props.sent && client?.email
-              ? `Last emailed ${shortDate(props.sent)} to ${client.email}.`
-              : picking
-                ? "Sends a branded invitation, and adds this album to the client's portal."
-                : "Sends a branded invitation with the portal link."}
-          </p>
-        </form>
-      )}
-    </section>
+            <label class="check" data-when-locked hidden={!password}>
+              <input type="checkbox" name="include_password" checked /> Include the password
+            </label>
+            <button class="btn accent">
+              <Icon name="send" /> {props.button}
+            </button>
+            <p class="hint">
+              {props.sent && client?.email
+                ? `Last emailed ${shortDate(props.sent)} to ${client.email}.`
+                : picking
+                  ? "Sends a branded invitation, and adds this album to the client's portal."
+                  : "Sends a branded invitation with the portal link."}
+            </p>
+          </form>
+        )}
+      </div>
+    </dialog>
   );
 }
 
@@ -313,10 +337,25 @@ export function Editor(props: {
         <Icon name="back" /> Albums
       </a>
       <div class="head">
-        <h1>{album.title}</h1>
-        <a class="btn" href={link} target="_blank">
-          <Icon name="eye" /> View gallery
-        </a>
+        <div>
+          <h1>{album.title}</h1>
+          <p class="badges">
+            <span class="badge">{photoCount(photos.length)}</span>
+            {(album.password || client?.password) && (
+              <span class="badge">
+                <Icon name="lock" /> Password
+              </span>
+            )}
+            <span class="badge">{downloadLabels[album.downloads]}</span>
+            {client && <span class="badge">{client.name}</span>}
+          </p>
+        </div>
+        <div class="row buttons">
+          <a class="btn" href={link} target="_blank">
+            <Icon name="eye" /> View gallery
+          </a>
+          <ShareButton />
+        </div>
       </div>
 
       <div class="editor">
@@ -362,19 +401,6 @@ export function Editor(props: {
         </section>
 
         <aside class="side">
-          <Share
-            link={link}
-            title={album.title}
-            password={album.password ?? client?.password ?? null}
-            action={`${base}/notify`}
-            client={client}
-            clients={props.clients}
-            albumLocked={!!album.password}
-            sender={brand.sender}
-            button={album.notified_at ? "Email about new photos" : "Email client"}
-            sent={album.notified_at}
-          />
-
           <form method="post" action={base} class="panel stack">
             <h2>Details</h2>
             <Field label="Title">
@@ -385,11 +411,12 @@ export function Editor(props: {
                 {album.description}
               </textarea>
             </Field>
+            <h3>Access</h3>
             <Field
               label="Client"
               hint={
                 <>
-                  Shows this album in the client's portal. Add a new client from Share above, or on the{" "}
+                  Shows this album in the client's portal. Add a new client from Share, or on the{" "}
                   <a href="/admin/clients">Clients page</a>.
                 </>
               }
@@ -427,6 +454,7 @@ export function Editor(props: {
                 ))}
               </select>
             </Field>
+            <h3>Photos</h3>
             <Field
               label="Watermark"
               hint="A burned-in watermark is drawn into photos as they upload. After changing it, save, then rebuild to update the photos already here."
@@ -458,6 +486,18 @@ export function Editor(props: {
           </form>
         </aside>
       </div>
+      <Share
+        link={link}
+        title={album.title}
+        password={album.password ?? client?.password ?? null}
+        action={`${base}/notify`}
+        client={client}
+        clients={props.clients}
+        albumLocked={!!album.password}
+        sender={brand.sender}
+        button={album.notified_at ? "Email about new photos" : "Email client"}
+        sent={album.notified_at}
+      />
     </Shell>
   );
 }
@@ -522,10 +562,26 @@ export function ClientEditor(props: {
         <Icon name="back" /> Clients
       </a>
       <div class="head">
-        <h1>{client.name}</h1>
-        <a class="btn" href={link} target="_blank">
-          <Icon name="eye" /> View portal
-        </a>
+        <div>
+          <h1>{client.name}</h1>
+          <p class="badges">
+            <span class="badge">
+              {albums.length} {albums.length === 1 ? "album" : "albums"}
+            </span>
+            {client.password && (
+              <span class="badge">
+                <Icon name="lock" /> Password
+              </span>
+            )}
+            {client.email && <span class="badge">{client.email}</span>}
+          </p>
+        </div>
+        <div class="row buttons">
+          <a class="btn" href={link} target="_blank">
+            <Icon name="eye" /> View portal
+          </a>
+          <ShareButton />
+        </div>
       </div>
 
       <div class="editor">
@@ -549,16 +605,6 @@ export function ClientEditor(props: {
         </section>
 
         <aside class="side">
-          <Share
-            link={link}
-            title={client.name}
-            password={client.password}
-            action={`${base}/notify`}
-            client={client}
-            sender={brand.sender}
-            button="Email portal link"
-          />
-
           <form method="post" action={base} class="panel stack">
             <h2>Details</h2>
             <Field label="Name">
@@ -596,6 +642,15 @@ export function ClientEditor(props: {
           </form>
         </aside>
       </div>
+      <Share
+        link={link}
+        title={client.name}
+        password={client.password}
+        action={`${base}/notify`}
+        client={client}
+        sender={brand.sender}
+        button="Email portal link"
+      />
     </Shell>
   );
 }

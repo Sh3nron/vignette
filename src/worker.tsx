@@ -445,7 +445,13 @@ async function emailed(c: Context, path: string, to: string, send: () => Promise
     console.error(error);
     const { code, message, fix } = emailError(error);
     const reason = fix ?? message + (code ? ` (${code})` : "");
-    return back(c, path, `Email not sent. ${reason} Settings → Diagnostics can test your email setup.`, true);
+    return back(
+      c,
+      path,
+      `Email not sent. ${reason} Settings → Diagnostics can test your email setup.`,
+      true,
+      "share",
+    );
   }
 }
 
@@ -578,13 +584,14 @@ app.post("/admin/albums/:id/notify", async (c) => {
   const { album, brand, auth } = loaded;
   if (!album || !auth) return c.redirect("/admin");
   const path = `/admin/albums/${album.id}`;
-  if (!isEmail(brand.sender)) return back(c, path, "Set a sender address in Settings → Email first.", true);
+  if (!isEmail(brand.sender))
+    return back(c, path, "Set a sender address in Settings → Email first.", true, "share");
   const form = await c.req.parseBody();
   const choice = field(form, "client") || album.client_id || "new";
   const email = field(form, "email");
   let client = loaded.client;
   if (choice === "new") {
-    if (!isEmail(email)) return back(c, path, "Enter the new client's email address.", true);
+    if (!isEmail(email)) return back(c, path, "Enter the new client's email address.", true, "share");
     client = {
       id: randomId(),
       name: field(form, "name") || email.split("@")[0]!,
@@ -602,10 +609,10 @@ app.post("/admin/albums/:id/notify", async (c) => {
   } else if (choice !== client?.id) {
     client = (await sql("SELECT * FROM clients WHERE id = ?", choice).first<Client>()) ?? undefined;
   }
-  if (!client) return back(c, path, "That client no longer exists.", true);
+  if (!client) return back(c, path, "That client no longer exists.", true, "share");
   if (!(await saveEmail(client, email)))
-    return back(c, path, `“${email}” isn't a valid email address.`, true);
-  if (!client.email) return back(c, path, `Add ${client.name}'s email address to send it.`, true);
+    return back(c, path, `“${email}” isn't a valid email address.`, true, "share");
+  if (!client.email) return back(c, path, `Add ${client.name}'s email address to send it.`, true, "share");
   if (client.id !== album.client_id)
     await sql("UPDATE albums SET client_id = ? WHERE id = ?", client.id, album.id).run();
   const o = origin(c);
@@ -690,12 +697,13 @@ app.post("/admin/clients/:id/notify", async (c) => {
   const { client, albums, brand, auth } = await loadClient(c.req.param("id"));
   if (!client || !auth) return c.redirect("/admin/clients");
   const path = `/admin/clients/${client.id}`;
-  if (!isEmail(brand.sender)) return back(c, path, "Set a sender address in Settings → Email first.", true);
+  if (!isEmail(brand.sender))
+    return back(c, path, "Set a sender address in Settings → Email first.", true, "share");
   const form = await c.req.parseBody();
   const email = field(form, "email");
   if (!(await saveEmail(client, email)))
-    return back(c, path, `“${email}” isn't a valid email address.`, true);
-  if (!client.email) return back(c, path, `Add ${client.name}'s email address to send it.`, true);
+    return back(c, path, `“${email}” isn't a valid email address.`, true, "share");
+  if (!client.email) return back(c, path, `Add ${client.name}'s email address to send it.`, true, "share");
   const o = origin(c);
   const from = brand.name || "Your photographer";
   const latest = albums.find((a) => a.cover);
