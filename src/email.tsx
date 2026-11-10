@@ -12,6 +12,7 @@ export const docs = {
   r2: "https://developers.cloudflare.com/r2/get-started/",
   customDomains: "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
   rateLimit: "https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/",
+  imagesBinding: "https://developers.cloudflare.com/images/transform-images/bindings/",
 };
 
 export const isEmail = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text);

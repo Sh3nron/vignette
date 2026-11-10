@@ -1,6 +1,7 @@
 import type { Child } from "hono/jsx";
 import type { Album, AlbumCard, Brand, Client, Photo } from "../db.ts";
 import type { Check } from "../diagnostics.ts";
+import type { RebuildPlan } from "../rebuild.ts";
 import { docs } from "../email.tsx";
 import css from "../styles/admin.css?inline";
 import { brightness, fontCss, Icon, imageUrl, logoUrl, Page, typefaces, watermarkFor } from "./layout.tsx";
@@ -577,7 +578,7 @@ export function ClientEditor(props: {
 
 export function Settings(props: {
   brand: Brand;
-  outdated: number;
+  plan: RebuildPlan;
   flash?: Flash;
   diagnostics?: { checks: Check[]; report: string; testTo?: string };
 }) {
@@ -709,28 +710,7 @@ export function Settings(props: {
         </form>
 
         <div class="column">
-          <section class="panel stack" id="photos">
-            <h2>Photos</h2>
-            {props.outdated > 0 ? (
-              <>
-                <p class="hint">
-                  <strong>
-                    {props.outdated} {props.outdated === 1 ? "photo was" : "photos were"}
-                  </strong>{" "}
-                  made by an older version of Vignette. Rebuilding remakes their thumbnails and display copies
-                  from the originals: it adds sharper copies for large screens and applies each album's
-                  current watermark.
-                </p>
-                <Rebuild url="/admin/renditions" label={`Rebuild ${photoCount(props.outdated)}`} accent />
-                <p class="hint">
-                  Your browser does the work, downloading each original like an upload in reverse, so keep
-                  this tab open. Stopping is safe: finished photos stay done.
-                </p>
-              </>
-            ) : (
-              <p class="hint">Every photo is up to date.</p>
-            )}
-          </section>
+          <PhotosPanel plan={props.plan} />
           <Diagnostics brand={brand} {...props.diagnostics} />
 
           <form method="post" action="/admin/password" class="panel stack">
@@ -918,6 +898,56 @@ export function Welcome(props: {
 }
 
 const photoCount = (n: number) => `${n} ${n === 1 ? "photo" : "photos"}`;
+
+const number = (n: number) => n.toLocaleString("en");
+
+/** Settings → Photos: rebuilding photos made by an older version, and what it will take. */
+function PhotosPanel({ plan }: { plan: RebuildPlan }) {
+  const over = plan.used + plan.ops > plan.free;
+  return (
+    <section class="panel stack" id="photos">
+      <h2>Photos</h2>
+      {plan.total === 0 ? (
+        <p class="hint">Every photo is up to date.</p>
+      ) : (
+        <>
+          <p class="hint">
+            <strong>
+              {number(plan.total)} {plan.total === 1 ? "photo was" : "photos were"}
+            </strong>{" "}
+            made by an older version of Vignette. Rebuilding remakes their thumbnails and display copies from
+            the originals: it adds sharper copies for large screens and applies each album's current
+            watermark.
+          </p>
+          <ul class="plan">
+            {plan.cloud > 0 && (
+              <li>
+                <strong>{photoCount(plan.cloud)} on Cloudflare</strong>, fast and with nothing to download:
+                about {number(plan.ops)} image operations. Vignette has used {number(plan.used)} of the{" "}
+                {number(plan.free)} free this month.
+                {over &&
+                  " That goes past the free allowance: paid plans are charged $0.50 per 1,000 beyond it, and on the Free plan Cloudflare stops at 5,000 and the rest are done in your browser."}
+              </li>
+            )}
+            {plan.browser > 0 && (
+              <li>
+                <strong>{photoCount(plan.browser)} in your browser</strong>, downloading {bytes(plan.bytes)}{" "}
+                of originals:{" "}
+                {plan.binding
+                  ? "they are over Cloudflare's 20 MB limit or in albums with a burned-in watermark, which only the browser draws."
+                  : "Cloudflare image processing isn't set up (the IMAGES binding in wrangler.jsonc)."}
+              </li>
+            )}
+          </ul>
+          <Rebuild url="/admin/renditions" label={`Rebuild ${photoCount(plan.total)}`} accent />
+          <p class="hint">
+            Keep this tab open until it finishes. Stopping is safe: finished photos stay done.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
 
 /** A client list cover: "album/photo/rev", as the clients query builds it. */
 const coverOf = (cover: string) => {

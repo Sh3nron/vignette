@@ -34,6 +34,15 @@ import {
 import { diagnose, report } from "./diagnostics.ts";
 import { emailError, isEmail, sendInvite, sendTest } from "./email.tsx";
 import { Albums, AuthPage, ClientEditor, Clients, Editor, Settings, Welcome } from "./views/admin.tsx";
+import {
+  cloudBlocker,
+  freeOps,
+  opsFor,
+  opsKey,
+  type Rebuildable,
+  type RebuildPlan,
+  rebuildOnCloudflare,
+} from "./rebuild.ts";
 import { renditions } from "./renditions.ts";
 import { imageUrl, typefaces, watermarkFor } from "./views/layout.tsx";
 import { Gallery, Gate, Home, NotFound, Portal } from "./views/public.tsx";
@@ -443,6 +452,23 @@ const outdated = async () =>
   (await sql("SELECT COUNT(*) AS n FROM photos WHERE rv < ?", renditions.version).first<{ n: number }>())
     ?.n ?? 0;
 
+/** What rebuilding the outdated photos would take, split between Cloudflare and the browser. */
+async function rebuildPlan(): Promise<RebuildPlan> {
+  const [photos, used] = await Promise.all([toRebuild(), opsUsed()]);
+  const cloud = photos.filter((p) => !cloudBlocker(p));
+  const browser = photos.filter((p) => cloudBlocker(p));
+  return {
+    total: photos.length,
+    binding: !!(env as Partial<Env>).IMAGES,
+    cloud: cloud.length,
+    ops: cloud.reduce((n, p) => n + opsFor(p), 0),
+    used,
+    free: freeOps,
+    browser: browser.length,
+    bytes: browser.reduce((n, p) => n + p.size, 0),
+  };
+}
+
 app.get("/admin", async (c) => {
   const [albums, count] = await Promise.all([listAlbums(), outdated()]);
   return c.html(<Albums brand={c.get("brand")} albums={albums} outdated={count} flash={flash(c)} />);
@@ -748,18 +774,86 @@ app.post("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}", async (c) => {
 });
 
 /**
- * Rebuilding renditions, done in the admin's browser like an upload. This lists the photos to
- * rebuild (every photo made by an older rendition version, or every photo in one album), each
- * with its album's watermark choice.
+ * Photos to rebuild: every photo made by an older rendition version, or every photo in one
+ * album. Each comes with its album's watermark choice and whether Cloudflare can rebuild it.
  */
+const toRebuild = async (album?: string) =>
+  (
+    await sql(
+      `SELECT p.id, p.album_id, p.name, p.width, p.height, p.size, a.watermark FROM photos p
+       JOIN albums a ON a.id = p.album_id WHERE ${album ? "p.album_id = ?" : "p.rv < ?"}
+       ORDER BY p.album_id, p.position`,
+      album ?? renditions.version,
+    ).all<Rebuildable & { name: string }>()
+  ).results;
+
+/** Image operations Vignette has used this calendar month. */
+const opsUsed = async () =>
+  Number((await sql("SELECT v FROM kv WHERE k = ?", opsKey()).first<{ v: string }>())?.v ?? 0);
+
 app.get("/admin/renditions", async (c) => {
-  const album = c.req.query("album");
-  const { results } = await sql(
-    `SELECT p.id, p.album_id AS album, p.name, a.watermark = 2 AS watermark FROM photos p
-     JOIN albums a ON a.id = p.album_id WHERE ${album ? "p.album_id = ?" : "p.rv < ?"} ORDER BY p.album_id, p.position`,
-    album ?? renditions.version,
-  ).all<{ id: string; album: string; name: string; watermark: number }>();
-  return c.json({ watermark: watermarkFor(c.get("brand")), photos: results });
+  const brand = c.get("brand");
+  const photos = await toRebuild(c.req.query("album"));
+  return c.json({
+    watermark: watermarkFor(brand),
+    photos: photos.map((p) => ({
+      id: p.id,
+      album: p.album_id,
+      name: p.name,
+      watermark: p.watermark === 2,
+      cloud: !cloudBlocker(p),
+    })),
+  });
+});
+
+/** Saves a rebuild's results. A new `rev` changes the photo's image URLs, so caches refresh. */
+const recordRebuild = (album: string, photo: string, m: Pick<Photo, "web_size" | "web_crc" | "web_type">) =>
+  sql(
+    `UPDATE photos SET web_size = ?, web_crc = ?, web_type = ?, rv = ?, rev = rev + 1
+     WHERE id = ? AND album_id = ?`,
+    m.web_size,
+    m.web_crc,
+    m.web_type,
+    renditions.version,
+    photo,
+    album,
+  );
+
+/**
+ * Rebuilds one photo on Cloudflare. A 409 tells the browser to do this photo itself, and with
+ * "quota" or "unavailable", to stop asking Cloudflare for the rest.
+ */
+app.post("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/rebuild", async (c) => {
+  const { id, photo } = c.req.param();
+  const row = await sql(
+    `SELECT p.id, p.album_id, p.width, p.height, p.size, a.watermark FROM photos p
+     JOIN albums a ON a.id = p.album_id WHERE p.id = ? AND p.album_id = ?`,
+    photo,
+    id,
+  ).first<Rebuildable>();
+  if (!row) return c.body(null, 404);
+  const blocker = cloudBlocker(row);
+  if (blocker) return c.json({ fallback: blocker }, 409);
+  try {
+    const result = await rebuildOnCloudflare(row);
+    await env.DB.batch([
+      recordRebuild(id, photo, result),
+      sql(
+        `INSERT INTO kv (k, v) VALUES (?, ?)
+         ON CONFLICT (k) DO UPDATE SET v = CAST(v AS INTEGER) + CAST(excluded.v AS INTEGER)`,
+        opsKey(),
+        String(result.ops),
+      ),
+    ]);
+    return c.body(null, 204);
+  } catch (error) {
+    console.error(error);
+    const { code, message } = error as { code?: number; message?: string };
+    // 9422: this month's free operations are used up (Free plan). 9432: the account's Images
+    // billing doesn't include the binding. Anything else may be particular to this photo.
+    const fallback = code === 9422 ? "quota" : code === 9432 ? "unavailable" : "error";
+    return c.json({ fallback, message }, 409);
+  }
 });
 
 /** The original, for rebuilding renditions from. */
@@ -771,39 +865,26 @@ app.get("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/o", async (c) => {
   });
 });
 
-/**
- * Records rebuilt renditions, after the browser has uploaded them. A new `rev` changes the
- * photo's image URLs, so browsers and the edge cache fetch the new files.
- */
+/** Records renditions the browser rebuilt and uploaded. */
 app.post("/admin/albums/:id/photos/:photo{[a-f0-9]{32}}/rebuilt", async (c) => {
   const { id, photo } = c.req.param();
-  const m = await c.req.json<Pick<Photo, "web_size" | "web_crc" | "web_type">>();
-  await sql(
-    `UPDATE photos SET web_size = ?, web_crc = ?, web_type = ?, rv = ?, rev = rev + 1
-     WHERE id = ? AND album_id = ?`,
-    m.web_size,
-    m.web_crc,
-    m.web_type,
-    renditions.version,
-    photo,
-    id,
-  ).run();
+  await recordRebuild(id, photo, await c.req.json<Pick<Photo, "web_size" | "web_crc" | "web_type">>()).run();
   return c.body(null, 204);
 });
 
 /** Settings, with diagnostics when asked for: `?diagnose`, or a test email posted below. */
 async function settings(c: Context<App>, testTo?: string) {
   const brand = c.get("brand");
-  const [checks, count] = await Promise.all([
+  const [checks, plan] = await Promise.all([
     testTo !== undefined || c.req.query("diagnose") !== undefined
       ? diagnose({ origin: origin(c), brand, testTo })
       : undefined,
-    outdated(),
+    rebuildPlan(),
   ]);
   return c.html(
     <Settings
       brand={brand}
-      outdated={count}
+      plan={plan}
       flash={flash(c)}
       diagnostics={checks && { checks, report: report(checks, origin(c)), testTo }}
     />,

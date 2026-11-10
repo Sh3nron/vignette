@@ -4,7 +4,7 @@
  * That leaves the Worker nothing to do but stream bytes into R2.
  */
 import { renditions } from "../renditions.ts";
-import { crc32Blob } from "./crc32.ts";
+import { crc32Blob } from "../crc32.ts";
 import { readExif } from "./exif.ts";
 
 interface Watermark {
@@ -178,30 +178,48 @@ async function send(album: string, file: File, position: number, watermark?: Sta
 
 /**
  * Rebuild buttons: remake renditions from the originals, for photos made by an older version of
- * Vignette or after an album's watermark changed. Each photo is finished (files uploaded, then
- * recorded) before the next, so stopping halfway leaves nothing broken.
+ * Vignette or after an album's watermark changed. Cloudflare does each photo it can (the Images
+ * binding, nothing to download); the browser does the rest, exactly like an upload. Each photo
+ * is finished (files stored, then recorded) before it counts, so stopping halfway breaks nothing.
  */
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-rebuild]")) {
   button.onclick = async () => {
     const label = button.querySelector("span")!;
     const { watermark, photos } = (await fetch(button.dataset.rebuild!).then((r) => r.json())) as {
       watermark: Watermark;
-      photos: { id: string; album: string; name: string; watermark: number }[];
+      photos: { id: string; album: string; name: string; watermark: boolean; cloud: boolean }[];
     };
     if (!photos.length) return location.reload();
     const logo =
       watermark.logo && photos.some((p) => p.watermark) ? await loadImage(watermark.logo) : undefined;
     const failed: string[] = [];
     let done = 0;
+    let cloud = true; // until Cloudflare says its allowance is used up or it's unavailable
     button.disabled = true;
     onbeforeunload = () => true;
     const report = () => (label.textContent = `Rebuilding ${done} of ${photos.length}…`);
+    /** True when Cloudflare rebuilt the photo; false means the browser should. */
+    const onCloudflare = async (base: string) => {
+      const res = await fetch(`${base}/rebuild`, { method: "POST" });
+      if (res.ok) return true;
+      const { fallback, message } = await res
+        .json()
+        .catch(() => ({}) as { fallback?: string; message?: string });
+      if (fallback !== "error") cloud = false;
+      console.warn(`Rebuilding in the browser instead (${fallback ?? res.status})`, message ?? "");
+      return false;
+    };
     report();
     const queue = [...photos];
     const worker = async () => {
       for (let p; (p = queue.shift());) {
         try {
           const base = `/admin/albums/${p.album}/photos/${p.id}`;
+          if (cloud && p.cloud && (await onCloudflare(base))) {
+            done++;
+            report();
+            continue;
+          }
           const original = await fetch(`${base}/o`).then((r) => (ok(r), r.blob()));
           const bitmap = await createImageBitmap(original);
           const { display, files } = await renderAll(

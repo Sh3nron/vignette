@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
-import { crc32 } from "../src/client/crc32.ts";
+import { crc32 } from "../src/crc32.ts";
 import { planZip, writeZip } from "../src/zip.ts";
 
 const file = (name: string, data: Uint8Array<ArrayBuffer>) => ({

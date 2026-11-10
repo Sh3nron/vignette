@@ -5,6 +5,7 @@
 import { env } from "cloudflare:workers";
 import type { Brand } from "./db.ts";
 import { docs, emailError, isEmail, sendTest } from "./email.tsx";
+import { freeOps, opsKey } from "./rebuild.ts";
 import { renditions } from "./renditions.ts";
 
 export type Status = "ok" | "warn" | "fail" | "skip";
@@ -143,6 +144,48 @@ const outdated = () =>
     (e) => ({ status: "skip", detail: `Skipped: ${e.message}` }),
   );
 
+/** A 1×1 PNG, for asking the Images binding about an image (free: info() isn't billed). */
+const pixel = () =>
+  Uint8Array.from(
+    atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC"),
+    (c) => c.charCodeAt(0),
+  );
+
+const imageService = () =>
+  run(
+    "Image processing (Images)",
+    async () => {
+      if (!bindings.IMAGES)
+        return {
+          status: "skip",
+          detail: "Not set up, so photo rebuilds run in the admin's browser.",
+          fix: 'Optional: add "images": { "binding": "IMAGES" } to wrangler.jsonc and redeploy to rebuild photos on Cloudflare.',
+          links: [{ label: "Images binding", url: docs.imagesBinding }],
+        };
+      await bindings.IMAGES.info(new Blob([pixel()]).stream());
+      const used = Number(
+        (await bindings.DB!.prepare("SELECT v FROM kv WHERE k = ?").bind(opsKey()).first<{ v: string }>())
+          ?.v ?? 0,
+      );
+      return {
+        status: "ok",
+        detail: `Photo rebuilds run on Cloudflare. Vignette has used ${used} of ${freeOps} free image operations this month.`,
+      };
+    },
+    (e) => {
+      const code = (e as Error & { code?: number }).code;
+      return {
+        status: "warn",
+        detail: code ? `${code}: ${e.message}` : e.message,
+        fix:
+          code === 9432
+            ? "This account is on legacy Images billing, which doesn't include the binding. Switch to the Images subscription in the dashboard, or leave it: rebuilds fall back to the browser."
+            : "Rebuilds fall back to the admin's browser until this works.",
+        links: [{ label: "Images binding", url: docs.imagesBinding }],
+      };
+    },
+  );
+
 const cache = (origin: string) =>
   run(
     "Edge cache",
@@ -255,6 +298,7 @@ export const diagnose = (opts: { origin: string; brand: Brand; testTo?: string }
     outdated(),
     cache(opts.origin),
     limiter(),
+    imageService(),
     emailSetup(opts.brand),
     delivery(opts.brand, opts.testTo),
   ]);

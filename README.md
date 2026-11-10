@@ -30,7 +30,7 @@ Delivering photos to clients shouldn't need a monthly subscription to someone el
 It is built to cost close to nothing to run:
 
 - **Thumbnails appear instantly.** Each tile shows the photo's average colour, sized to its exact aspect ratio, until the thumbnail arrives. Thumbnails and web-size images are cached at the edge and in the browser for good.
-- **No image-processing bill.** Resizing, watermarking, EXIF reading and checksums all happen in your browser when you upload. The Worker only streams bytes into R2.
+- **No image-processing bill.** Resizing, watermarking, EXIF reading and checksums all happen in your browser when you upload. The Worker only streams bytes into R2. (Rebuilding older photos after an update can use Cloudflare Images instead, within its free monthly allowance.)
 - **Album ZIPs cost almost no CPU.** Checksums are computed at upload, so `Download all` pipes R2 objects straight through a ZIP stream without the Worker reading a single pixel. Browsers show a real progress bar because the exact size is known before the first byte.
 - **No framework runtime.** Pages are rendered on the server with Hono's JSX, and visitors get about 1 KB of gzipped JavaScript.
 
@@ -124,7 +124,7 @@ Wrangler provisions the database and bucket on first deploy and writes their IDs
 Pull the latest version and deploy again (`vp run deploy`, or let Cloudflare rebuild your fork). There are no manual steps:
 
 - **Database changes apply themselves.** Each install records which schema migrations it has run (`migrations` in `src/db.ts`), and the Worker applies any new ones on its first request after a deploy.
-- **Photos catch up with one click.** When a release changes how photos are stored, such as the high-resolution copies added in this version, photos uploaded earlier are listed under **Settings → Photos** (and on the Albums page and in Diagnostics). **Rebuild** remakes them from the originals in your browser, the same way uploads are processed, so it costs nothing on Cloudflare. Image URLs carry a version, so visitors and the edge cache pick up the new files right away.
+- **Photos catch up with one click.** When a release changes how photos are stored, such as the high-resolution copies added in this version, photos uploaded earlier are listed under **Settings → Photos** (and on the Albums page and in Diagnostics). **Rebuild** remakes them from the originals. Cloudflare does each photo it can through the [Images binding](https://developers.cloudflare.com/images/transform-images/bindings/), with nothing to download (5,000 free operations a month, about three per photo; Settings shows the estimate first). Your browser does the rest, the same way uploads are processed: originals over 20 MB, albums with a burned-in watermark, and everything if the binding is unavailable or the free allowance runs out on a Free plan. Image URLs carry a version, so visitors and the edge cache pick up the new files right away.
 
 ### Recommended: a custom domain
 

@@ -13,4 +13,7 @@
   "ratelimits": [{ "name": "LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }],
   // Requires a domain onboarded to Cloudflare Email Sending; see README.
   "send_email": [{ "name": "EMAIL" }],
+  // Optional: rebuilds photo renditions on Cloudflare instead of in the admin's browser.
+  // 5,000 free operations a month; Vignette falls back to the browser when it's unavailable.
+  "images": { "binding": "IMAGES" },
 }
