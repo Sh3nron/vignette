@@ -4,6 +4,8 @@ import css from "../styles/gallery.css?inline";
 import { Brandmark, Icon, imageUrl, Page, type Size } from "./layout.tsx";
 
 const image = (p: Photo, size: Size) => imageUrl(p.album_id, p.id, size, p.rev);
+/** Pairs an album's card on the portal with its gallery's cover, so one morphs into the other. */
+const coverName = (album: string) => `cover-${album}`;
 const longDate = (ms: number) => new Intl.DateTimeFormat("en", { dateStyle: "long" }).format(ms);
 
 /** Website, email and phone links, shown wherever the brand appears. */
@@ -132,7 +134,12 @@ export function Gallery(props: {
       bodyClass={album.downloads ? "" : "protect"}
     >
       <header class="hero" style={`--c:${cover?.color ?? "#222"}`}>
-        {cover && <img src={image(cover, "d")} alt="" fetchpriority="high" />}
+        <div
+          class="hero-media"
+          style={`view-transition-name:${coverName(album.id)}${cover ? `;background-image:url(${image(cover, "t")})` : ""}`}
+        >
+          {cover && <img src={image(cover, "d")} alt="" fetchpriority="high" />}
+        </div>
         <div class="bar">
           <Masthead brand={brand} />
           {album.downloads > 0 && photos.length > 0 && (
@@ -204,7 +211,10 @@ export function Portal({ client, albums, brand }: { client: Client; albums: Albu
       <main class="albums">
         {albums.map((a) => (
           <a class="album" href={`/a/${a.id}`}>
-            <div class="album-cover" style={`background:${a.color ?? "var(--soft)"}`}>
+            <div
+              class="album-cover"
+              style={`background:${a.color ?? "var(--soft)"};view-transition-name:${coverName(a.id)}`}
+            >
               {a.cover && <img src={imageUrl(a.id, a.cover, "t", a.cover_rev)} alt="" loading="lazy" />}
             </div>
             <h2>{a.title}</h2>

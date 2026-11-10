@@ -4,6 +4,7 @@ import type { Check } from "../diagnostics.ts";
 import type { RebuildPlan } from "../rebuild.ts";
 import { docs } from "../email.tsx";
 import css from "../styles/admin.css?inline";
+import { agentPrompt, commit, upstream, version, type UpdateCheck } from "../version.ts";
 import { brightness, fontCss, Icon, imageUrl, logoUrl, Page, typefaces, watermarkFor } from "./layout.tsx";
 
 /** A one-line message after a redirect: "Changes saved." or what went wrong. */
@@ -19,7 +20,14 @@ const bytes = (n: number) =>
 const shortDate = (ms: number) => new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(ms);
 const downloadLabels = ["View only", "Web-size downloads", "Full-res downloads"];
 
-function Shell(props: { brand: Brand; title: string; flash?: Flash; children: Child }) {
+type Section = "albums" | "clients" | "settings";
+
+function Shell(props: { brand: Brand; title: string; section: Section; flash?: Flash; children: Child }) {
+  const link = (href: string, section: Section, label: string) => (
+    <a href={href} aria-current={props.section === section ? "page" : undefined}>
+      {label}
+    </a>
+  );
   return (
     <Page
       title={`${props.title} · Vignette`}
@@ -34,9 +42,9 @@ function Shell(props: { brand: Brand; title: string; flash?: Flash; children: Ch
           <span>Vignette</span>
         </a>
         <nav>
-          <a href="/admin">Albums</a>
-          <a href="/admin/clients">Clients</a>
-          <a href="/admin/settings">Settings</a>
+          {link("/admin", "albums", "Albums")}
+          {link("/admin/clients", "clients", "Clients")}
+          {link("/admin/settings", "settings", "Settings")}
           <form method="post" action="/admin/logout">
             <button class="link">Log out</button>
           </form>
@@ -54,6 +62,13 @@ function Shell(props: { brand: Brand; title: string; flash?: Flash; children: Ch
         )}
         {props.children}
       </main>
+      <footer class="foot">
+        <span>
+          Vignette {version}
+          {commit && <span class="commit"> · {commit}</span>}
+        </span>
+        <a href="/admin/settings/diagnostics#updates">Check for updates</a>
+      </footer>
     </Page>
   );
 }
@@ -102,7 +117,7 @@ export function AuthPage({ brand, setup, error }: { brand: Brand; setup: boolean
 export function Albums(props: { brand: Brand; albums: AlbumCard[]; outdated: number; flash?: Flash }) {
   const { brand, albums, flash, outdated } = props;
   return (
-    <Shell brand={brand} title="Albums" flash={flash}>
+    <Shell brand={brand} title="Albums" section="albums" flash={flash}>
       {outdated > 0 && (
         <p class="notice">
           <Icon name="refresh" />
@@ -284,7 +299,7 @@ export function Editor(props: {
   const base = `/admin/albums/${album.id}`;
   const watermark = album.watermark === 2 ? JSON.stringify(watermarkFor(brand)) : undefined;
   return (
-    <Shell brand={brand} title={album.title} flash={props.flash}>
+    <Shell brand={brand} title={album.title} section="albums" flash={props.flash}>
       <a href="/admin" class="back">
         <Icon name="back" /> Albums
       </a>
@@ -442,7 +457,7 @@ type ClientRow = Client & { count: number; cover: string | null };
 
 export function Clients({ brand, clients, flash }: { brand: Brand; clients: ClientRow[]; flash?: Flash }) {
   return (
-    <Shell brand={brand} title="Clients" flash={flash}>
+    <Shell brand={brand} title="Clients" section="clients" flash={flash}>
       <div class="head">
         <h1>Clients</h1>
         <form method="post" action="/admin/clients" class="create">
@@ -493,7 +508,7 @@ export function ClientEditor(props: {
   const link = `${props.origin}/c/${client.id}`;
   const base = `/admin/clients/${client.id}`;
   return (
-    <Shell brand={brand} title={client.name} flash={props.flash}>
+    <Shell brand={brand} title={client.name} section="clients" flash={props.flash}>
       <a href="/admin/clients" class="back">
         <Icon name="back" /> Clients
       </a>
@@ -576,19 +591,29 @@ export function ClientEditor(props: {
   );
 }
 
-export function Settings(props: {
-  brand: Brand;
-  plan: RebuildPlan;
-  flash?: Flash;
-  diagnostics?: { checks: Check[]; report: string; testTo?: string };
-}) {
+/** Settings' two pages: everything you set, and checking that it all works. */
+function SettingsHead({ tab }: { tab: "general" | "diagnostics" }) {
+  return (
+    <div class="head tabbed">
+      <h1>Settings</h1>
+      <nav class="tabs" aria-label="Settings">
+        <a href="/admin/settings" aria-current={tab === "general" ? "page" : undefined}>
+          General
+        </a>
+        <a href="/admin/settings/diagnostics" aria-current={tab === "diagnostics" ? "page" : undefined}>
+          Diagnostics
+        </a>
+      </nav>
+    </div>
+  );
+}
+
+export function Settings(props: { brand: Brand; plan: RebuildPlan; flash?: Flash }) {
   const { brand, flash } = props;
   const face = (Object.hasOwn(typefaces, brand.font) && typefaces[brand.font]) || typefaces.serif!;
   return (
-    <Shell brand={brand} title="Settings" flash={flash}>
-      <div class="head">
-        <h1>Settings</h1>
-      </div>
+    <Shell brand={brand} title="Settings" section="settings" flash={flash}>
+      <SettingsHead tab="general" />
       <div class="settings">
         <form method="post" enctype="multipart/form-data" class="panel stack">
           <h2>Brand</h2>
@@ -700,7 +725,8 @@ export function Settings(props: {
                 <a href={docs.emailStart} target="_blank" rel="noopener">
                   Cloudflare Email Sending
                 </a>
-                . Save, then send a test under Diagnostics.
+                . Save, then send a test from <a href="/admin/settings/diagnostics#test-email">Diagnostics</a>
+                .
               </>
             }
           >
@@ -711,19 +737,23 @@ export function Settings(props: {
 
         <div class="column">
           <PhotosPanel plan={props.plan} />
-          <Diagnostics brand={brand} {...props.diagnostics} />
 
-          <form method="post" action="/admin/password" class="panel stack">
-            <h2>Admin password</h2>
-            <Field label="Current password">
-              <input type="password" name="current" autocomplete="current-password" required />
-            </Field>
-            <Field label="New password">
-              <input type="password" name="password" minlength={8} autocomplete="new-password" required />
-            </Field>
-            <button class="btn">Change password</button>
-            <p class="hint">Signs out every other device. Visitors re-enter album passwords.</p>
-          </form>
+          <details class="panel disclosure" id="password">
+            <summary>
+              <h2>Admin password</h2>
+              <span class="btn">Change</span>
+            </summary>
+            <form method="post" action="/admin/password" class="stack">
+              <Field label="Current password">
+                <input type="password" name="current" autocomplete="current-password" required />
+              </Field>
+              <Field label="New password">
+                <input type="password" name="password" minlength={8} autocomplete="new-password" required />
+              </Field>
+              <button class="btn accent">Change password</button>
+              <p class="hint">Signs out every other device. Visitors re-enter album passwords.</p>
+            </form>
+          </details>
         </div>
       </div>
     </Shell>
@@ -733,27 +763,38 @@ export function Settings(props: {
 const statusIcon = { ok: "check", warn: "alert", fail: "alert", skip: "minus" } as const;
 const statusLabel = { ok: "Working", warn: "Needs attention", fail: "Not working", skip: "Not checked" };
 
-/** Checks every Cloudflare binding Vignette depends on, with fixes and a report for an agent. */
-function Diagnostics(props: { brand: Brand; checks?: Check[]; report?: string; testTo?: string }) {
-  const { checks } = props;
-  const failing = checks?.filter((c) => c.status === "fail" || c.status === "warn").length ?? 0;
+/**
+ * Settings → Diagnostics: checks every Cloudflare binding Vignette depends on, with fixes and a
+ * report for an agent; sends a test email; and says whether a newer Vignette is out.
+ */
+export function Diagnostics(props: {
+  brand: Brand;
+  checks: Check[];
+  report: string;
+  updates: UpdateCheck;
+  testTo?: string;
+  flash?: Flash;
+}) {
+  const { brand, checks } = props;
+  const failing = checks.filter((c) => c.status === "fail" || c.status === "warn").length;
   return (
-    <section class="panel stack" id="diagnostics">
-      <h2>Diagnostics</h2>
-      {!checks ? (
-        <p class="hint">
-          Checks the database, photo storage, edge cache, rate limiting and email sending, and explains how to
-          fix anything that isn't working.
-        </p>
-      ) : (
-        <>
+    <Shell brand={brand} title="Diagnostics" section="settings" flash={props.flash}>
+      <SettingsHead tab="diagnostics" />
+      <div class="settings">
+        <section class="panel stack" id="checks">
+          <div class="panel-head">
+            <h2>Health checks</h2>
+            <a class="btn" href="/admin/settings/diagnostics">
+              <Icon name="refresh" /> Run again
+            </a>
+          </div>
           <p class={failing ? "summary bad" : "summary good"}>
             <Icon name={failing ? "alert" : "check"} />
-            {failing ? `${failing} ${failing === 1 ? "problem" : "problems"} found` : "No problems found"}
+            {failing ? `${failing} ${failing === 1 ? "problem" : "problems"} found` : "Everything is working"}
           </p>
           <ul class="checks">
-            {checks.map((c) => (
-              <li class={c.status}>
+            {checks.map((c, i) => (
+              <li class={c.status} style={`--i:${i}`}>
                 <span class="dot" title={statusLabel[c.status]}>
                   <Icon name={statusIcon[c.status]} />
                 </span>
@@ -775,35 +816,119 @@ function Diagnostics(props: { brand: Brand; checks?: Check[]; report?: string; t
               </li>
             ))}
           </ul>
-          <button type="button" class="btn" data-copy={props.report}>
-            <Icon name="copy" /> Copy report for an AI agent
-          </button>
-          <p class="hint">
-            Paste it into Claude Code or another coding agent working in your Vignette repository.
-          </p>
-        </>
-      )}
-      <form method="get" action="/admin/settings#diagnostics">
-        <input type="hidden" name="diagnose" value="1" />
-        <button class={checks ? "btn" : "btn accent"}>{checks ? "Run checks again" : "Run checks"}</button>
-      </form>
-      <form method="post" action="/admin/settings/diagnostics#diagnostics" class="stack">
-        <Field label="Send a test email to" hint="Proves that email reaches a real inbox.">
-          <div class="row">
-            <input
-              type="email"
-              name="to"
-              value={props.testTo ?? props.brand.email}
-              placeholder="you@example.com"
-              required
-            />
-            <button class="btn" disabled={!props.brand.sender}>
-              <Icon name="send" /> Send
+          <div class="callout">
+            <p>
+              Stuck? Paste the report into Claude Code or another coding agent working in your Vignette
+              repository. It explains the setup and every result.
+            </p>
+            <button type="button" class="btn" data-copy={props.report}>
+              <Icon name="copy" /> Copy report for an AI agent
             </button>
           </div>
-        </Field>
-        {!props.brand.sender && <p class="hint">Save a sender address under Email first.</p>}
-      </form>
+        </section>
+
+        <div class="column">
+          <Updates updates={props.updates} />
+
+          <form method="post" action="/admin/settings/diagnostics" class="panel stack" id="test-email">
+            <h2>Test email</h2>
+            <Field label="Send a test to" hint="Proves that email reaches a real inbox.">
+              <div class="row">
+                <input
+                  type="email"
+                  name="to"
+                  value={props.testTo ?? brand.email}
+                  placeholder="you@example.com"
+                  required
+                />
+                <button class="btn" disabled={!brand.sender}>
+                  <Icon name="send" /> Send
+                </button>
+              </div>
+            </Field>
+            {!brand.sender && (
+              <p class="hint">
+                Save a sender address under <a href="/admin/settings#email">Settings → Email</a> first.
+              </p>
+            )}
+          </form>
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
+/** The running version against the newest published one, and how to update. */
+function Updates({ updates }: { updates: UpdateCheck }) {
+  const steps = `git pull ${upstream} main\nvp install\nvp run deploy`;
+  return (
+    <section class="panel stack" id="updates">
+      <h2>Updates</h2>
+      <p class="version-line">
+        <span>
+          Running <strong>Vignette {version}</strong>
+          {commit && <span class="muted"> · {commit}</span>}
+        </span>
+        {"error" in updates ? (
+          <span class="badge">Couldn't check</span>
+        ) : updates.available ? (
+          <span class="badge solid">{updates.latest} available</span>
+        ) : (
+          <span class="badge good">
+            <Icon name="check" /> Up to date
+          </span>
+        )}
+      </p>
+      {"error" in updates ? (
+        <p class="hint">
+          {updates.error} See the latest release on{" "}
+          <a href={upstream} target="_blank" rel="noopener">
+            GitHub
+          </a>
+          .
+        </p>
+      ) : updates.available ? (
+        <>
+          <p class="hint">
+            Vignette {updates.latest} is out.{" "}
+            <a href={`${upstream}/commits/main`} target="_blank" rel="noopener">
+              See what changed
+            </a>
+            . Updating keeps every album, photo and setting: database changes apply themselves on the first
+            visit after the deploy.
+          </p>
+          <h3>From your computer</h3>
+          <p class="hint">In your copy of the repository:</p>
+          <pre class="code">{steps}</pre>
+          <div class="row buttons">
+            <button type="button" class="btn" data-copy={steps}>
+              <Icon name="copy" /> Copy commands
+            </button>
+          </div>
+          <p class="hint">
+            Deployed with the Deploy to Cloudflare button? Bring the changes into your GitHub copy (on a fork,{" "}
+            <strong>Sync fork</strong>) and Cloudflare deploys it on its own.
+          </p>
+          <h3>With a coding agent</h3>
+          <p class="hint">
+            Paste this into Claude Code or another agent working in your repository. It merges, checks and
+            deploys.
+          </p>
+          <div class="row buttons">
+            <button type="button" class="btn accent" data-copy={agentPrompt(updates.latest)}>
+              <Icon name="copy" /> Copy instructions for an agent
+            </button>
+          </div>
+        </>
+      ) : (
+        <p class="hint">
+          You have the newest version. Releases are published on{" "}
+          <a href={upstream} target="_blank" rel="noopener">
+            GitHub
+          </a>
+          .
+        </p>
+      )}
     </section>
   );
 }

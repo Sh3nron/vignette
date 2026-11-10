@@ -25,6 +25,8 @@ h2 {
   background: color-mix(in oklab, var(--bg) 82%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+  /* Holds still while the page beneath it changes. */
+  view-transition-name: topbar;
 }
 
 .logo {
@@ -38,14 +40,30 @@ h2 {
 .topbar nav {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 6px;
   font-size: 0.9rem;
   color: var(--muted);
+}
+
+.topbar nav a,
+.topbar nav .link {
+  padding: 6px 12px;
+  border-radius: 999px;
+  transition:
+    color var(--quick),
+    background var(--quick);
 }
 
 .topbar nav a:hover,
 .link:hover {
   color: var(--fg);
+}
+
+/* Where you are. The pill slides to the next section as the page changes. */
+.topbar nav a[aria-current] {
+  background: var(--soft);
+  color: var(--fg);
+  view-transition-name: nav-current;
 }
 
 .link {
@@ -59,7 +77,43 @@ h2 {
 .wrap {
   max-width: 1240px;
   margin: 0 auto;
-  padding: 28px var(--gutter) 80px;
+  padding: 28px var(--gutter) 64px;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+.wrap {
+  flex: 1;
+  width: 100%;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 18px;
+  padding: 20px var(--gutter) max(24px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.foot a {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  transition:
+    color var(--quick),
+    text-decoration-color var(--quick);
+}
+
+.foot a:hover {
+  color: var(--fg);
+  text-decoration-color: currentColor;
 }
 
 .head {
@@ -81,6 +135,7 @@ h2 {
 }
 
 .flash {
+  animation: rise var(--standard) var(--ease) both;
   margin: 0 0 24px;
   padding: 12px 16px;
   border: 1px solid var(--line);
@@ -233,13 +288,33 @@ input[type="color"] {
   border-radius: 16px;
   background: var(--card);
   transition:
-    transform 0.3s var(--ease),
-    box-shadow 0.3s;
+    translate 250ms var(--ease),
+    box-shadow 250ms var(--ease),
+    border-color var(--quick);
 }
 
+/* Lift, and the shadow drops away beneath it. */
 .album:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 14px 34px -18px rgb(0 0 0 / 0.45);
+  translate: 0 -3px;
+  border-color: color-mix(in oklab, var(--fg) 20%, var(--bg));
+  box-shadow: 0 18px 36px -20px rgb(0 0 0 / 0.5);
+}
+
+.album:active {
+  translate: 0 -1px;
+  transition-duration: 60ms;
+}
+
+.cover {
+  overflow: hidden;
+}
+
+.cover img {
+  transition: scale 600ms var(--ease);
+}
+
+.album:hover .cover img {
+  scale: 1.03;
 }
 
 .cover {
@@ -289,8 +364,9 @@ input[type="color"] {
   text-align: center;
   cursor: pointer;
   transition:
-    border-color 0.2s,
-    background 0.2s;
+    border-color var(--quick),
+    background var(--quick),
+    scale 250ms var(--ease);
 }
 
 .dropzone:hover,
@@ -299,9 +375,33 @@ input[type="color"] {
   background: var(--soft);
 }
 
+/* Files held over it: the zone leans in and the arrow reaches up for them. */
+.dropzone.over {
+  scale: 1.01;
+}
+
 .dropzone > .i {
   font-size: 1.6rem;
   margin-bottom: 4px;
+  transition:
+    translate 250ms var(--ease),
+    color var(--quick);
+}
+
+.dropzone:hover > .i,
+.dropzone.over > .i {
+  translate: 0 -3px;
+  color: var(--accent);
+}
+
+.dropzone.busy > .i {
+  animation: bob 1.2s var(--ease-in-out) infinite alternate;
+}
+
+@keyframes bob {
+  to {
+    translate: 0 -4px;
+  }
 }
 
 .dropzone input {
@@ -313,8 +413,27 @@ input[type="color"] {
 
 .dropzone progress {
   width: min(100%, 320px);
-  margin-top: 10px;
+  height: 4px;
+  margin-top: 12px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 2px;
+  background: var(--line);
   accent-color: var(--accent);
+  appearance: none;
+}
+
+.dropzone progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.dropzone progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 400ms var(--ease-in-out);
+}
+
+.dropzone progress::-moz-progress-bar {
+  background: var(--accent);
 }
 
 .status {
@@ -341,6 +460,11 @@ input[type="color"] {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: scale 500ms var(--ease);
+}
+
+.thumb:hover img {
+  scale: 1.04;
 }
 
 .thumb .badge {
@@ -356,12 +480,16 @@ input[type="color"] {
   display: flex;
   gap: 4px;
   opacity: 0;
-  transition: opacity 0.2s;
+  translate: 0 4px;
+  transition:
+    opacity var(--quick),
+    translate 250ms var(--ease);
 }
 
 .thumb:hover .tools,
 .thumb:focus-within .tools {
   opacity: 1;
+  translate: none;
 }
 
 .tools button {
@@ -376,8 +504,20 @@ input[type="color"] {
   cursor: pointer;
 }
 
+.tools button {
+  transition:
+    background var(--quick),
+    scale 200ms var(--ease);
+}
+
 .tools button:hover {
   background: rgb(0 0 0 / 0.85);
+  scale: 1.08;
+}
+
+.tools button:active {
+  scale: 0.92;
+  transition-duration: var(--quick), 60ms;
 }
 
 /* ——— Settings ——— */
@@ -400,6 +540,7 @@ input[type="color"] {
 @media (hover: none) {
   .tools {
     opacity: 1;
+    translate: none;
   }
 }
 
@@ -634,6 +775,24 @@ h3 {
   background: var(--muted);
 }
 
+/* Results arrive one after another, each status landing with a small pop. */
+.checks li {
+  animation: rise 400ms var(--ease) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 40ms);
+}
+
+.checks .dot {
+  animation: pop 350ms var(--ease) both;
+  animation-delay: calc(min(var(--i, 0), 8) * 40ms + 120ms);
+}
+
+@keyframes pop {
+  from {
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+
 .ok .dot {
   background: #30a46c;
 }
@@ -723,4 +882,135 @@ h3 {
 
 .plan strong {
   color: var(--fg);
+}
+
+/* ——— Settings tabs, disclosures, updates ——— */
+
+.head.tabbed {
+  align-items: flex-end;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.875rem;
+}
+
+.tabs a {
+  padding: 6px 14px;
+  border-radius: 999px;
+  color: var(--muted);
+  transition:
+    color var(--quick),
+    background var(--quick);
+}
+
+.tabs a:hover {
+  color: var(--fg);
+}
+
+/* The selected tab's pill slides across when you switch. */
+.tabs a[aria-current] {
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+  view-transition-name: tab-current;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* A panel that stays folded until asked for. */
+.disclosure summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure[open] summary .btn {
+  display: none;
+}
+
+.disclosure > form {
+  margin-top: 18px;
+}
+
+.disclosure[open] > form {
+  animation: rise var(--standard) var(--ease);
+}
+
+.version-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.badge.good {
+  border-color: color-mix(in oklab, #30a46c 45%, var(--line));
+  color: #30a46c;
+}
+
+.code {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  font:
+    0.8rem/1.6 ui-monospace,
+    "SF Mono",
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Copied: the icon turns to a tick that pops in. */
+.btn.copied {
+  border-color: color-mix(in oklab, #30a46c 50%, var(--line));
+}
+
+.btn.copied .i {
+  color: #30a46c;
+  animation: pop 300ms cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.btn.accent.copied .i {
+  color: inherit;
+}
+
+/* On narrow screens the tabs sit under the heading. */
+@media (max-width: 900px) {
+  .head.tabbed {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* Jumping to a panel leaves it clear of the sticky top bar. */
+:target {
+  scroll-margin-top: 84px;
+}
+
+.disclosure .flash {
+  margin: 0;
 }

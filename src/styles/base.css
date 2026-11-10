@@ -2,8 +2,99 @@
   --muted: color-mix(in oklab, var(--fg) 58%, var(--bg));
   --line: color-mix(in oklab, var(--fg) 13%, var(--bg));
   --soft: color-mix(in oklab, var(--fg) 5%, var(--bg));
-  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --gutter: clamp(16px, 4vw, 48px);
+  /*
+   * Motion: one signature curve for 80% of movement (fast start, gentle landing), an
+   * accelerating one for exits, and three durations. Galleries use the slow end, the admin the
+   * quick end; hover and press feedback is always quick.
+   */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --quick: 150ms;
+  --standard: 300ms;
+  --slow: 600ms;
+}
+
+/* Same-origin page loads crossfade instead of flashing white; shared elements morph between pages. */
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root) {
+  animation: 200ms var(--ease-in) both vt-out;
+}
+
+::view-transition-new(root) {
+  animation: 340ms var(--ease) 60ms both vt-in;
+}
+
+::view-transition-group(*) {
+  animation-duration: 450ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/*
+ * Photos keep their crop while they morph between boxes of different shapes. Two crops of one
+ * photo cross-fading would ghost, so only the arriving one is drawn, solid, the whole way.
+ */
+::view-transition-old(*.photo),
+::view-transition-new(*.photo) {
+  height: 100%;
+  object-fit: cover;
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(*.photo) {
+  opacity: 0;
+}
+
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Errors are firm: three shrinking swings, no overshoot. */
+@keyframes shake {
+  20% {
+    translate: -10px 0;
+  }
+  40% {
+    translate: 8px 0;
+  }
+  60% {
+    translate: -5px 0;
+  }
+  80% {
+    translate: 2px 0;
+  }
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
 }
 
 *,
@@ -78,17 +169,38 @@ textarea {
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background 0.2s,
-    border-color 0.2s,
-    transform 0.2s var(--ease);
+    background var(--quick),
+    border-color var(--quick),
+    color var(--quick),
+    filter var(--quick),
+    scale 250ms var(--ease);
 }
 
 .btn:hover {
   border-color: color-mix(in oklab, var(--fg) 35%, var(--bg));
 }
 
-.btn:active {
-  transform: scale(0.97);
+/* Press in fast, settle back slower. */
+.btn:active:not(:disabled) {
+  scale: 0.97;
+  transition-duration: var(--quick), var(--quick), var(--quick), var(--quick), 60ms;
+}
+
+/* Submitted, waiting on the server: the label stays, a spinner joins it. */
+.btn.busy {
+  pointer-events: none;
+}
+
+.btn.busy::after {
+  content: "";
+  width: 0.9em;
+  height: 0.9em;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation:
+    fade var(--standard) both,
+    spin 0.8s linear infinite;
 }
 
 .btn.accent {
@@ -110,13 +222,17 @@ textarea {
   border-radius: 10px;
   background: var(--soft);
   outline: none;
-  transition: border-color 0.2s;
+  transition:
+    border-color var(--quick),
+    background var(--quick),
+    box-shadow var(--quick);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 22%, transparent);
 }
 
 :focus-visible {
@@ -124,6 +240,44 @@ textarea:focus {
   outline-offset: 2px;
 }
 
+/* The ring draws in from a little further out, so keyboard focus is easy to follow. */
+@media (prefers-reduced-motion: no-preference) {
+  :focus-visible {
+    animation: ring 250ms var(--ease);
+  }
+}
+
+@keyframes ring {
+  from {
+    outline-color: transparent;
+    outline-offset: 6px;
+  }
+}
+
 .error {
   color: #e5484d;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
+  }
+
+  .btn.busy::after {
+    animation: none;
+  }
+}
+
+/* Kept apart from the rule above: a browser without view transitions would drop the whole list. */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }
