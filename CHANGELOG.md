@@ -4,6 +4,8 @@ Every change people will notice, newest first. The Release workflow turns the **
 
 ## Unreleased
 
+## [1.0.0] - 2026-11-10
+
 The first stable release of Vignette.
 
 ### Galleries
