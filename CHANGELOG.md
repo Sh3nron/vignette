@@ -1,0 +1,25 @@
+# Changelog
+
+Every change people will notice, newest first. The Release workflow turns the **Unreleased** section into the next version's release notes, so write for the photographers who run Vignette: what changed for them, not how the code changed. See [RELEASING.md](RELEASING.md).
+
+## Unreleased
+
+The first stable release of Vignette.
+
+### Galleries
+
+- Password-protected albums with a full-bleed cover, a justified photo grid and a full-screen viewer with keyboard, swipe and links to each photo
+- An info panel with dimensions, file size, capture time, camera, lens and exposure; a bottom sheet on phones
+- Download one photo or the whole album as a ZIP, or make an album view only
+- Client portals: one permanent link and password per client, listing every album made for them
+- Motion throughout: photos fly between the grid and the viewer, album cards grow into their gallery, and the photo follows your finger on touch screens. All of it turns off with the system's reduce motion setting.
+
+### Dashboard
+
+- Set up on first visit; albums, clients, uploads, cover photos and passwords
+- Photos are resized, watermarked and read for EXIF in your browser, so the Worker only stores them
+- Branding: logo, colours, contact details and 20 typefaces, with Google Fonts served from your own domain
+- Branded client emails through Cloudflare Email Sending
+- Settings → Diagnostics checks every Cloudflare service Vignette uses, sends a test email, and copies a report for a coding agent
+- Settings → Diagnostics → Updates says when a new stable release is out and how to install it
+- Database changes apply themselves after an update, and older photos rebuild in one click

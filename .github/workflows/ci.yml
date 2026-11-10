@@ -8,13 +8,29 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # release tags, for the version check
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           node-version: lts
           cache: true
           run-install: true
+      - name: Version and changelog
+        run: node scripts/release.ts check
       - run: vp check
       - run: vp test
       - run: vp build
+      - name: Install the test browser
+        run: vp exec playwright install --with-deps chromium
+      - name: End-to-end, blank install
+        run: vp run e2e
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results

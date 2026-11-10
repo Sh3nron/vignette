@@ -1,0 +1,89 @@
+# Publishes a release. Run it from the Actions tab: first a candidate (1.2.0-rc.1), which you
+# install on a test instance, then the stable release (1.2.0), which must be the candidate's
+# exact code. Every release passes the full test suite below before anything is pushed.
+# See RELEASING.md.
+name: Release
+run-name: Release v${{ inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "1.2.0-rc.1 for a release candidate, 1.2.0 to promote it to stable"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: voidzero-dev/setup-vp@v1.22.0
+        with:
+          node-version: lts
+          cache: true
+          run-install: true
+
+      - name: Prepare
+        id: prepare
+        env:
+          VERSION: ${{ inputs.version }}
+        run: node scripts/release.ts prepare "$VERSION" --notes "$RUNNER_TEMP/notes.md"
+
+      # The gate. Nothing below is pushed unless all of it passes, on exactly what ships.
+      - name: Format, lint and types
+        run: vp check
+      - name: Unit tests
+        run: vp test
+      - name: Production build
+        run: vp build
+      - name: Install the test browser
+        run: vp exec playwright install --with-deps chromium
+      - name: End-to-end, blank install
+        run: vp run e2e
+      - name: End-to-end, update from ${{ steps.prepare.outputs.previous }}
+        if: steps.prepare.outputs.previous != ''
+        run: scripts/upgrade-test.sh "${{ steps.prepare.outputs.previous }}"
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+
+      - name: Publish
+        env:
+          VERSION: ${{ inputs.version }}
+          PRERELEASE: ${{ steps.prepare.outputs.prerelease }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Release v$VERSION"
+          git tag -a "v$VERSION" -m "Vignette $VERSION"
+          if [ "$PRERELEASE" = true ]; then
+            # Candidates live on their tag only: main and stable don't move.
+            git push origin "v$VERSION"
+            gh release create "v$VERSION" --verify-tag --prerelease --title "Vignette $VERSION (release candidate)" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            # Fails if main moved while this ran; run the workflow again.
+            git push --atomic origin HEAD:main "v$VERSION"
+            # stable only ever moves forward, from one release to the next.
+            git push origin "v$VERSION^{commit}:refs/heads/stable"
+            gh release create "v$VERSION" --verify-tag --latest --title "Vignette $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            next=$(node scripts/release.ts next-dev "$VERSION" | sed -n 's/^next=//p')
+            git commit -am "Start $next"
+            git push origin HEAD:main
+          fi
