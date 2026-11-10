@@ -1,9 +1,47 @@
+import { existsSync, readFileSync } from "node:fs";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import { defineConfig } from "vite-plus";
 
+/**
+ * Settings for one instance (its database ID, bucket name, custom domain) live in a gitignored
+ * wrangler.local.jsonc that holds only what differs, so a public fork never inherits them and
+ * every new binding in wrangler.jsonc still reaches the instance. See "Your own settings" in
+ * the README.
+ */
+const localConfig = "wrangler.local.jsonc";
+
+/** Reads JSONC (comments and trailing commas allowed), leaving string contents alone. */
+const readJsonc = (path: string) =>
+  JSON.parse(
+    readFileSync(path, "utf8")
+      .replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, text) => text ?? "")
+      .replace(/("(?:\\.|[^"\\])*")|,(\s*[}\]])/g, (_, text, close) => text ?? close),
+  ) as Record<string, unknown>;
+
+/**
+ * Lays the local settings over wrangler.jsonc. Binding lists merge entry by entry, matched on
+ * the binding's name, so `[{ "binding": "DB", "database_id": "…" }]` only adds the ID.
+ */
+function withLocal(config: Record<string, unknown>) {
+  if (!existsSync(localConfig)) return;
+  for (const [field, value] of Object.entries(readJsonc(localConfig))) {
+    const base = config[field];
+    if (!Array.isArray(value) || !Array.isArray(base)) {
+      config[field] = value;
+      continue;
+    }
+    for (const entry of value as Record<string, unknown>[]) {
+      const name = entry.binding ?? entry.name;
+      const match = name && base.find((b: Record<string, unknown>) => (b.binding ?? b.name) === name);
+      if (match) Object.assign(match, entry);
+      else base.push(entry);
+    }
+  }
+}
+
 export default defineConfig(({ mode }) => ({
   // Unit tests are pure functions; only dev and build need the Workers runtime.
-  plugins: mode === "test" ? [] : [cloudflare()],
+  plugins: mode === "test" ? [] : [cloudflare({ config: withLocal })],
   environments: {
     // Two tiny client scripts, served as static assets straight from the edge.
     client: {
