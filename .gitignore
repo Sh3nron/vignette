@@ -8,3 +8,8 @@ worker-configuration.d.ts
 wrangler.local.jsonc
 test-results
 playwright-report
+
+# Local AI assistant skills
+.agents/
+.claude/
+skills-lock.json
