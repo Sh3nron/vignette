@@ -4,6 +4,8 @@ Every change people will notice, newest first. The Release workflow turns the **
 
 ## Unreleased
 
+## [1.1.0] - 2026-12-06
+
 - The dashboard opens in dark mode, and a small switch in the top bar changes it to light or to match your device. It remembers your choice on that browser
 - The dashboard's light theme now follows Lightroom: cool grey panels, white fields and Adobe blue for where you are and the main button on each page. Your accent colour now belongs to your galleries only
 - A fresh look for the dashboard: calmer colours, clearer fields and buttons, tidier album cards and a sign-in page to match, in light and dark
